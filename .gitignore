@@ -1,0 +1,61 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules
+Frontend/node_modules
+
+# Build outputs
+dist
+dist-ssr
+Frontend/dist
+Frontend/build
+
+# Environment variables
+*.local
+.env
+Frontend/.env
+Frontend/.env.local
+Frontend/.env.development
+Frontend/.env.test
+Frontend/.env.production
+
+# Vite specific
+.vite/
+Frontend/.vite/
+
+# Frontend caching
+Frontend/.cache/
+
+# Frontend test coverage
+Frontend/coverage/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Generated files
+Frontend/stats.html
+
+# Frontend specific temporary files
+Frontend/.temp/
+
+# Upload directories
+Frontend/uploads/*
+!Frontend/uploads/.gitkeep
+uploads/*
+!uploads/.gitkeep
+
