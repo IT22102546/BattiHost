@@ -30,7 +30,29 @@ const bannerAdSchema = new mongoose.Schema({
     enum: ["Active", "Inactive"],
     default: "Inactive"
   },
+  linkType: {
+    type: String,
+    enum: ["external", "internal"],
+    default: "external"
+  },
+  externalLink: {
+    type: String,
+    default: ""
+  },
+  internalLink: {
+    type: String,
+    default: ""
+  },
+  target: {
+    type: String,
+    enum: ["_blank", "_self"],
+    default: "_blank"
+  },
   views: {
+    type: Number,
+    default: 0
+  },
+  clicks: {
     type: Number,
     default: 0
   },
@@ -70,6 +92,17 @@ bannerAdSchema.statics.hasDateConflict = async function(startDate, endDate, excl
   
   const conflict = await this.findOne(query);
   return !!conflict;
+};
+
+// Virtual for getting the appropriate link based on type
+bannerAdSchema.virtual('displayLink').get(function() {
+  return this.linkType === 'external' ? this.externalLink : this.internalLink;
+});
+
+// Method to increment clicks
+bannerAdSchema.methods.incrementClicks = function() {
+  this.clicks += 1;
+  return this.save();
 };
 
 export default mongoose.model("BannerAd", bannerAdSchema);

@@ -39,7 +39,7 @@ export default function UserDetail() {
         setLoading(true);
         
         // Make the actual API call to get user details
-        const response = await fetch(`/api/users/${id}`, {
+        const response = await fetch(`https://bc.battiads.com/api/users/${id}`, {
           credentials: 'include' // Include cookies for authentication
         });
         
@@ -81,7 +81,7 @@ export default function UserDetail() {
   const handleDelete = async () => {
     try {
       // Make the actual API call to delete the user
-      const response = await fetch(`/api/users/${id}`, { 
+      const response = await fetch(`https://bc.battiads.com/api/users/${id}`, { 
         method: 'DELETE',
         credentials: 'include' // Include cookies for authentication
       });
@@ -116,7 +116,7 @@ export default function UserDetail() {
       }
       
       // Make the actual API call to update the user
-      const response = await fetch(`/api/users/${id}`, { 
+      const response = await fetch(`https://bc.battiads.com/api/users/${id}`, { 
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include', // Include cookies for authentication
@@ -171,7 +171,7 @@ export default function UserDetail() {
   }
 
   return (
-    <div className="space-y-6 text-gray-200">
+    <div className="space-y-6 text-gray-200 ml-4 mr-4 mt-4">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-3">

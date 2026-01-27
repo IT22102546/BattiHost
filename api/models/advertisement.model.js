@@ -64,14 +64,13 @@ const advertisementSchema = new mongoose.Schema({
         type: String,
         required: true
     },
-    // ADD THESE FIELDS
     orderId: {
         type: String,
         unique: true
     },
     paymentStatus: {
         type: String,
-        enum: ['pending', 'paid', 'failed', 'cancelled', 'refunded', 'charged_back'],
+        enum: ['pending', 'paid', 'failed', 'cancelled', 'refunded','refund_required_manual', 'charged_back'],
         default: 'pending'
     },
     paymentMethod: {
@@ -110,6 +109,21 @@ const advertisementSchema = new mongoose.Schema({
     views: {
         type: Number,
         default: 0
+    },
+    wpPostId: {
+    type: Number,
+    default: null
+  },
+    
+    isPublished: {
+        type: Boolean,
+        default: false
+    },
+    publishedAt: {
+        type: Date
+    },
+    lastPublishedAt: {
+        type: Date
     }
 }, { timestamps: true });
 

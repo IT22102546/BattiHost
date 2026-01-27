@@ -16,13 +16,37 @@ import {
   getPendingPaymentAds,
   createPayment,
   paymentSuccess,
-  paymentCancel
+  paymentCancel,
+  createMobilePayment,
+  uploadImages,
+  updateAdvertisementDistrictCategory,
+  deleteAdvertisement,
+   getAdvertisementStats,
+   getAdTypeStats,
+   getRecentActivities,
+   toggleAdvertisementPublish,
+   bulkTogglePublish,
+   getPublishedAdvertisements,
+   editAdvertisement
+  
+   
+   
 } from "../controllers/advertisement.controller.js";
+
+import {
+  getPublishedWordpressPosts,
+  getWordpressPostById,
+  getCombinedAds,
+  
+ 
+   
+} from "../controllers/wordpress.controller.js";
+
 
 const router = express.Router();
 
-// Set upload directory path
-const uploadsPath = path.resolve('D:/Batti-Adds/Batti-Adds/api/Frontend/uploads');
+// ? SERVER PATH: Use the same relative path as server.js
+const uploadsPath = path.resolve(process.cwd(), 'uploads');
 
 // Ensure uploads directory exists
 const ensureUploadsDirExists = () => {
@@ -52,7 +76,7 @@ ensureUploadsDirExists();
 const upload = multer({ 
   storage: storage,
   limits: {
-    fileSize: 25 * 1024 * 1024 // 25MB per file
+    fileSize: 150 * 1024 * 1024 // 25MB per file
   },
   fileFilter: (req, file, cb) => {
     const filetypes = /jpeg|jpg|png|gif/;
@@ -67,21 +91,47 @@ const upload = multer({
   }
 });
 
-// Advertisement Routes
+// ? FIXED: CORRECT ROUTE ORDER AND HTTP METHODS
+
+// ==================== PAYMENT ROUTES (MUST COME FIRST) ====================
+router.get("/payment-success", paymentSuccess); // ? Changed from POST to GET
+router.get("/payment-cancel", paymentCancel);   // ? Changed from POST to GET
+router.post("/payhere-ipn", payHereIPN);
+router.post("/create-payment", createPayment);
+router.post("/create-mobile-payment", createMobilePayment);
+router.post("/verify-payment", verifyPaymentAndCreateAd);
+router.get("/pending-payment/:userId", getPendingPaymentAds);
+
+
+
+// ==================== ADVERTISEMENT ROUTES ====================
 router.post("/submit", upload.array('images', 15), submitAdvertisement);
+router.post("/upload-images", upload.array('images', 15), uploadImages);
 router.get("/list", getAdvertisements);
+router.get("/stats", getAdvertisementStats);
+router.get("/ad-type-stats", getAdTypeStats);
+router.get("/activities", getRecentActivities);
+router.get("/approved", getApprovedAdvertisements);
 router.put("/:id/status", updateAdvertisementStatus);
 router.put("/:id/images", updateAdvertisementImages);
-router.get("/approved", getApprovedAdvertisements);
-router.get("/:id", getAdvertisementById);
 router.post("/:id/view", incrementAdvertisementViews);
+router.put("/:id/district-category", updateAdvertisementDistrictCategory);
+// Add this route (if not already there)
+router.delete("/:id", deleteAdvertisement);
 
-// Payment Routes
-router.post('/verify-payment', verifyPaymentAndCreateAd);
-router.post('/payhere-ipn', payHereIPN);
-router.get('/pending-payment/:userId', getPendingPaymentAds);
-router.post('/create-payment', createPayment);
-router.post('/payment-success', paymentSuccess);
-router.post('/payment-cancel', paymentCancel);
+router.put("/:id/publish", toggleAdvertisementPublish);
+router.post("/bulk-publish", bulkTogglePublish);
+router.get("/published/list", getPublishedAdvertisements);
+router.put('/:id/edit', editAdvertisement);
+
+
+
+router.get("/wordpress/posts", getPublishedWordpressPosts);
+router.get("/wordpress/posts/:id", getWordpressPostById);
+router.get("/combined/list", getCombinedAds);
+
+
+// ==================== PARAMETERIZED ROUTES (MUST COME LAST) ====================
+router.get("/:id", getAdvertisementById);
 
 export default router;

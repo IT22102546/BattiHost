@@ -3,13 +3,18 @@ import express from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { getBugReportById, getBugReports, submitBugReport, updateBugReportStatus } from "../controllers/bugReport.controller.js";
-
+import { 
+  getBugReportById, 
+  getBugReports, 
+  submitBugReport, 
+  updateBugReportStatus,
+  deleteBugReport
+} from "../controllers/bugReport.controller.js";
 
 const router = express.Router();
 
-// Set upload directory path
-const uploadsPath = path.resolve('D:/Batti-Adds/Batti-Adds/api/Frontend/uploads/bug-reports');
+// ? SERVER PATH: Use the same relative path as server.js and digitalAdvertisement.route.js
+const uploadsPath = path.resolve(process.cwd(), 'uploads');
 
 // Ensure uploads directory exists
 const ensureUploadsDirExists = () => {
@@ -54,10 +59,10 @@ const upload = multer({
   }
 });
 
-// Routes
+// Routes - Keep the original approach with upload.array
 router.post("/submit", upload.array('images', 3), submitBugReport);
 router.get("/list", getBugReports);
 router.get("/:id", getBugReportById);
 router.put("/:id/status", updateBugReportStatus);
-
+router.delete("/:id", deleteBugReport);
 export default router;

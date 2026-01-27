@@ -3,12 +3,31 @@ import express from "express";
 import multer from "multer";
 import path from "path";
 import fs from "fs";
-import { getApprovedDigitalAdvertisements, getDigitalAdvertisementById, getDigitalAdvertisements, incrementDigitalAdvertisementViews, submitDigitalAdvertisement, updateDigitalAdvertisementStatus } from "../controllers/digitalAdvertisement.controller.js";
+import { 
+  getApprovedDigitalAdvertisements, 
+  getDigitalAdvertisementById, 
+  getDigitalAdvertisements, 
+  incrementDigitalAdvertisementViews, 
+  submitDigitalAdvertisement, 
+  updateDigitalAdvertisementStatus,
+  createDigitalMobilePayment,
+  createDigitalPayment,
+  payHereDigitalIPN,
+  getPendingPaymentDigitalAds,
+  digitalPaymentSuccess,
+  digitalPaymentCancel,
+  verifyDigitalPaymentAndCreateAd,
+  uploadDigitalImage,
+  deleteDigitalAdvertisement,
+  toggleDigitalAdvertisementPublish,
+  bulkToggleDigitalPublish,
+  getPublishedDigitalAdvertisements
+} from "../controllers/digitalAdvertisement.controller.js";
 
 const router = express.Router();
 
-// Set upload directory path
-const uploadsPath = path.resolve('D:/Batti-Adds/Batti-Adds/api/Frontend/uploads');
+// ? SERVER PATH: Use the same relative path as server.js
+const uploadsPath = path.resolve(process.cwd(), 'uploads');
 
 // Ensure uploads directory exists
 const ensureUploadsDirExists = () => {
@@ -52,12 +71,31 @@ const upload = multer({
   }
 });
 
-// Routes - Changed from upload.array to upload.single
-router.post("/submit", upload.single('image'), submitDigitalAdvertisement); // Single image
+// ?? IMPORTANT: Payment routes must come BEFORE the :id routes
+// Payment routes first
+router.get('/payment-success', digitalPaymentSuccess);
+router.get('/payment-cancel', digitalPaymentCancel);
+router.post('/create-mobile-payment', createDigitalMobilePayment);
+router.post('/create-payment', createDigitalPayment);
+router.post('/payhere-ipn', payHereDigitalIPN);
+router.get('/pending-payment/:userId', getPendingPaymentDigitalAds);
+router.post('/verify-payment', verifyDigitalPaymentAndCreateAd);
+
+// Digital Advertisement Routes
+router.post("/submit", upload.single('image'), submitDigitalAdvertisement);
+router.post("/upload-image", upload.single('image'), uploadDigitalImage);
 router.get("/list", getDigitalAdvertisements);
 router.put("/:id/status", updateDigitalAdvertisementStatus);
 router.get("/approved", getApprovedDigitalAdvertisements);
-router.get("/:id", getDigitalAdvertisementById);
+router.delete("/:id", deleteDigitalAdvertisement);
+
+// ? PUBLISH ROUTES - ADD THESE BEFORE :id
+router.put("/:id/publish", toggleDigitalAdvertisementPublish);
+router.post("/bulk-publish", bulkToggleDigitalPublish);
+router.get("/published/list", getPublishedDigitalAdvertisements);
+
+// ? This should be ABSOLUTELY LAST
+router.get("/:id", getDigitalAdvertisementById); // LAST ROUTE
 router.post("/:id/view", incrementDigitalAdvertisementViews);
 
 export default router;

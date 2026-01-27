@@ -196,3 +196,44 @@ export const getRecommendedPackages = async (req, res) => {
     res.status(500).json({ success: false, error: error.message });
   }
 };
+
+// Get package by type
+// Get package by type with flexible matching
+export const getPackageByType = async (req, res) => {
+  try {
+    const { type } = req.params;
+    
+    // Clean and normalize the type parameter
+    const cleanType = type.toLowerCase().trim();
+    
+    // Flexible matching for different package type formats
+    let pkg = await Package.findOne({ 
+      $or: [
+        { type: cleanType },
+        { type: { $regex: cleanType, $options: 'i' } },
+        { name: { $regex: cleanType, $options: 'i' } }
+      ],
+      status: 'Active' 
+    });
+    
+    if (!pkg) {
+      // If no exact match, try to find any active package
+      pkg = await Package.findOne({ status: 'Active' });
+      
+      if (!pkg) {
+        return res.status(404).json({ 
+          success: false, 
+          message: "No active packages found" 
+        });
+      }
+    }
+    
+    res.json({
+      success: true,
+      package: pkg
+    });
+  } catch (error) {
+    console.error("Error fetching package by type:", error);
+    res.status(500).json({ success: false, error: error.message });
+  }
+};

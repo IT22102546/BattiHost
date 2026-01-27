@@ -6,7 +6,8 @@ import {
   updatePackage,
   deletePackage,
   getPopularPackages,
-  getRecommendedPackages
+  getRecommendedPackages,
+  getPackageByType 
 } from "../controllers/package.controller.js";
 
 const router = express.Router();
@@ -18,5 +19,6 @@ router.get("/recommended", getRecommendedPackages);
 router.get("/:id", getPackage);
 router.put("/:id", updatePackage);
 router.delete("/:id", deletePackage);
+router.get("/type/:type", getPackageByType); 
 
 export default router;

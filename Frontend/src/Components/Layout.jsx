@@ -11,22 +11,21 @@ export default function Layout() {
   const handleLogout = async () => {
     try {
       // Call API if available, otherwise just clear state
-      await fetch("/api/user/signout").catch(() => {});
+      await fetch("https://bc.battiads.com/api/user/signout").catch(() => {});
     } catch {}
     dispatch(signOut());
     navigate("/");
   };
 
   return (
-    <div className="h-screen flex bg-black   overflow-hidden" >
-      {/* Fixed Sidebar */}
-      <div className="flex-shrink-0">
-        <Sidebar onLogout={handleLogout} />
-      </div>
+    <div className="h-screen flex bg-black overflow-hidden">
+      {/* Sidebar - Always rendered for mobile functionality */}
+      <Sidebar onLogout={handleLogout} />
       
-      {/* Scrollable Main Content */}
-      <main className="flex-1 overflow-y-auto bg-black text-white scrollbar-thin" >
-        <div className="p-6">
+      {/* Main Content - Full width on mobile */}
+      <main className="flex-1 overflow-y-auto bg-black text-white w-full">
+        {/* Add top padding for mobile to account for fixed header */}
+        <div className="pt-16 lg:pt-0 lg:pl-0 min-h-full">
           <Outlet />
         </div>
       </main>

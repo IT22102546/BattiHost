@@ -2,9 +2,9 @@ import BannerAd from "../models/BannerAd.model.js";
 import fs from "fs";
 import path from "path";
 
-// Helper function to get the uploads path
+// Updated helper function to get the uploads path
 const getUploadsPath = () => {
-  return path.resolve('D:/Batti-Adds/Batti-Adds/api/Frontend/uploads/banner-ads');
+  return path.resolve(process.cwd(), 'uploads', 'banner-ads');
 };
 
 export const getBannerAds = async (req, res) => {
@@ -16,7 +16,9 @@ export const getBannerAds = async (req, res) => {
     if (search) {
       query.$or = [
         { name: { $regex: search, $options: "i" } },
-        { description: { $regex: search, $options: "i" } }
+        { description: { $regex: search, $options: "i" } },
+        { externalLink: { $regex: search, $options: "i" } },
+        { internalLink: { $regex: search, $options: "i" } }
       ];
     }
     
@@ -43,7 +45,23 @@ export const getBannerAdById = async (req, res) => {
 // Create a new banner ad
 export const createBannerAd = async (req, res) => {
   try {
-    const { name, description, startDate, endDate, status } = req.body;
+    const { name, description, startDate, endDate, status, linkType, externalLink, internalLink, target } = req.body;
+    
+    // Check if file was uploaded
+    if (!req.file) {
+      return res.status(400).json({ message: "Image file is required" });
+    }
+    
+    // Validate link configuration
+    if (linkType === "external" && !externalLink) {
+      fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: "External link is required when link type is external" });
+    }
+    
+    if (linkType === "internal" && !internalLink) {
+      fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: "Internal link is required when link type is internal" });
+    }
     
     // Check for date conflicts if the ad will be active
     if (status === "Active") {
@@ -65,7 +83,11 @@ export const createBannerAd = async (req, res) => {
       image: req.file.filename,
       startDate,
       endDate,
-      status
+      status,
+      linkType,
+      externalLink: linkType === "external" ? externalLink : "",
+      internalLink: linkType === "internal" ? internalLink : "",
+      target: target || "_blank"
     });
     
     const savedAd = await ad.save();
@@ -82,7 +104,18 @@ export const createBannerAd = async (req, res) => {
 // Update a banner ad
 export const updateBannerAd = async (req, res) => {
   try {
-    const { name, description, startDate, endDate, status } = req.body;
+    const { name, description, startDate, endDate, status, linkType, externalLink, internalLink, target } = req.body;
+    
+    // Validate link configuration
+    if (linkType === "external" && !externalLink) {
+      if (req.file) fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: "External link is required when link type is external" });
+    }
+    
+    if (linkType === "internal" && !internalLink) {
+      if (req.file) fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: "Internal link is required when link type is internal" });
+    }
     
     // Check for date conflicts if the ad will be active
     if (status === "Active") {
@@ -93,6 +126,10 @@ export const updateBannerAd = async (req, res) => {
       );
       
       if (hasConflict) {
+        // Delete uploaded file if there's a conflict
+        if (req.file) {
+          fs.unlinkSync(req.file.path);
+        }
         return res.status(400).json({ 
           message: "Date conflict: Another active ad already exists in this date range" 
         });
@@ -104,7 +141,11 @@ export const updateBannerAd = async (req, res) => {
       description,
       startDate,
       endDate,
-      status
+      status,
+      linkType,
+      externalLink: linkType === "external" ? externalLink : "",
+      internalLink: linkType === "internal" ? internalLink : "",
+      target: target || "_blank"
     };
     
     // If a new image was uploaded
@@ -127,6 +168,10 @@ export const updateBannerAd = async (req, res) => {
     );
     
     if (!updatedAd) {
+      // Delete uploaded file if ad not found
+      if (req.file) {
+        fs.unlinkSync(req.file.path);
+      }
       return res.status(404).json({ message: "Banner ad not found" });
     }
     
@@ -224,6 +269,25 @@ export const incrementBannerAdViews = async (req, res) => {
     const ad = await BannerAd.findByIdAndUpdate(
       req.params.id,
       { $inc: { views: 1 } },
+      { new: true }
+    );
+    
+    if (!ad) {
+      return res.status(404).json({ message: "Banner ad not found" });
+    }
+    
+    res.json(ad);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Increment click count
+export const incrementBannerAdClicks = async (req, res) => {
+  try {
+    const ad = await BannerAd.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { clicks: 1 } },
       { new: true }
     );
     

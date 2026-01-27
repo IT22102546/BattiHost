@@ -3,26 +3,142 @@ import bcryptjs from "bcryptjs";
 import { errorHandler } from "../utils/error.js";
 import jwt from "jsonwebtoken";
 import otpGenerator from "otp-generator";
-import twilio from 'twilio';
 import dotenv from "dotenv";
-import mongoose from "mongoose";
-
+import axios from "axios";
 
 dotenv.config();
 
-const twilioClient = twilio(
-  process.env.TWILIO_ACCOUNT_SID,
-  process.env.TWILIO_AUTH_TOKEN,
-  { accountSid: process.env.TWILIO_ACCOUNT_SID }
-);
+// QuickSend configuration based on documentation
+const QUICKSEND_CONFIG = {
+  email: 'battiads.lk@gmail.com', // Your registered email
+  apiKey: '69529689668f5e38d20afa891308620',
+  senderID:'Batti ADS',
+  baseURL: 'https://quicksend.lk/Client/api.php'
+};
 
-// Debug check
-console.log('Twilio Credentials:', {
-  accountSid: process.env.TWILIO_ACCOUNT_SID ? '***' + process.env.TWILIO_ACCOUNT_SID.slice(-4) : 'MISSING',
-  authToken: process.env.TWILIO_AUTH_TOKEN ? '***' + process.env.TWILIO_AUTH_TOKEN.slice(-4) : 'MISSING',
-  sandboxNumber: process.env.WHATSAPP_SANDBOX_NUMBER
-});
+// QuickSend SMS function using correct API
+const sendSmsOtp = async (mobile, otp) => {
+  // Your existing SMS implementation
+  try {
+    const cleanMobile = mobile.replace(/\D/g, '');
+    const formattedMobile = cleanMobile.startsWith('94') 
+      ? cleanMobile.substring(2)
+      : cleanMobile;
+    
+    console.log('Sending SMS via QuickSend to:', formattedMobile);
 
+    const message = `Your Batticaloa Ads verification code: ${otp}. Valid for 5 minutes.`;
+
+    const response = await axios.post(
+      QUICKSEND_CONFIG.baseURL,
+      null,
+      {
+        params: {
+          FUN: 'SEND_SINGLE',
+          with_get: 'true',
+          un: QUICKSEND_CONFIG.email,
+          up: QUICKSEND_CONFIG.apiKey,
+          senderID: QUICKSEND_CONFIG.senderID,
+          msg: message,
+          to: formattedMobile
+        },
+        headers: {
+          'Authorization': `Basic ${Buffer.from(`${QUICKSEND_CONFIG.email}:${QUICKSEND_CONFIG.apiKey}`).toString('base64')}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 30000
+      }
+    );
+
+    console.log('QuickSend API Response:', response.data);
+    
+    if (response.data && response.data.status === 'success') {
+      console.log('SMS sent successfully');
+      return true;
+    } else {
+      throw new Error(response.data.message || 'Failed to send SMS');
+    }
+  } catch (error) {
+    console.error('QuickSend SMS Error:', error.response?.data || error.message);
+    throw new Error(`Failed to send SMS: ${error.response?.data?.message || error.message}`);
+  }
+};
+
+
+// Alternative method using POST with JSON body
+const sendSmsOtpPost = async (mobile, otp) => {
+  try {
+    const cleanMobile = mobile.replace(/\D/g, '');
+    const formattedMobile = cleanMobile.startsWith('94') 
+      ? cleanMobile.substring(2) 
+      : cleanMobile;
+    
+    console.log('Sending SMS via QuickSend POST to:', formattedMobile);
+
+    const message = `Your Batticaloa-Adds verification code: ${otp}. Valid for 5 minutes.`;
+
+    const response = await axios.post(
+      `${QUICKSEND_CONFIG.baseURL}?FUN=SEND_SINGLE`,
+      {
+        senderID: QUICKSEND_CONFIG.senderID,
+        to: formattedMobile,
+        msg: message
+      },
+      {
+        headers: {
+          'Authorization': `Basic ${Buffer.from(`${QUICKSEND_CONFIG.email}:${QUICKSEND_CONFIG.apiKey}`).toString('base64')}`,
+          'Content-Type': 'application/json'
+        },
+        timeout: 30000
+      }
+    );
+
+    console.log('QuickSend POST Response:', response.data);
+    
+    if (response.data && response.data.status === 'success') {
+      console.log('SMS sent successfully via POST');
+      return true;
+    } else {
+      throw new Error(response.data.message || 'Failed to send SMS');
+    }
+
+  } catch (error) {
+    console.error('QuickSend POST Error:', error.response?.data || error.message);
+    throw new Error(`Failed to send SMS: ${error.response?.data?.message || error.message}`);
+  }
+};
+
+// Alternative method using QuickSend's simpler API (if available)
+const sendSmsOtpAlternative = async (mobile, otp) => {
+  try {
+    const cleanMobile = mobile.replace(/\D/g, '');
+    const formattedMobile = `94${cleanMobile.substring(cleanMobile.length - 9)}`;
+    
+    const message = `Your Batticaloa-Adds verification code: ${otp}. Valid for 5 minutes.`;
+
+    // Alternative approach - adjust based on QuickSend's actual API
+    const response = await axios.post(
+      `${QUICKSEND_CONFIG.baseURL}/messages`,
+      {
+        phone: formattedMobile,
+        text: message,
+        from: QUICKSEND_CONFIG.senderId
+      },
+      {
+        headers: {
+          'Authorization': `Bearer ${QUICKSEND_CONFIG.apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      }
+    );
+
+    console.log('QuickSend SMS sent (alternative):', response.data);
+    return true;
+  } catch (error) {
+    console.error('QuickSend Alternative Error:', error.response?.data || error.message);
+    throw new Error(`Failed to send SMS: ${error.response?.data?.message || error.message}`);
+  }
+};
 
 export const signup = async (req, res, next) => {
     const { username, email, password, mobile } = req.body;
@@ -50,7 +166,6 @@ export const signup = async (req, res, next) => {
         email, 
         password: hashedPassword,  
         mobile, 
-        
     });
 
     try {
@@ -98,10 +213,9 @@ export const mobileSignin = async(req, res, next) => {
     const token = jwt.sign(
       {id: validUser._id, isAdmin: validUser.isAdmin}, 
       process.env.JWT_SECRET,
-      { expiresIn: '1d' } // Add expiration for security
+      { expiresIn: '1d' }
     );
     
-    // Remove sensitive data before sending
     const userData = validUser.toObject();
     delete userData.password;
     delete userData.verifytoken;
@@ -109,7 +223,7 @@ export const mobileSignin = async(req, res, next) => {
     res.status(200).json({
       success: true,
       token,
-      user: userData // Ensure this is properly structured
+      user: userData
     });
     
   } catch(error) {
@@ -117,35 +231,6 @@ export const mobileSignin = async(req, res, next) => {
     next(error);
   }
 }
-
-const sendWhatsAppOtp = async (mobile, otp) => {
-  try {
-   
-    const cleanMobile = mobile.replace(/\D/g, ''); 
-    const formattedMobile = `whatsapp:+94${cleanMobile.substring(cleanMobile.length - 9)}`; 
-    
-    console.log('Sending to:', formattedMobile); 
-
-    const message = await twilioClient.messages.create({
-      body: `Your Batticaloa-Adds verification code: ${otp}`,
-      from: `whatsapp:${process.env.WHATSAPP_SANDBOX_NUMBER}`,
-      to: formattedMobile
-    });
-
-    console.log('WhatsApp OTP sent. SID:', message.sid);
-    return true;
-  } catch (error) {
-    console.error('WhatsApp Error Details:', {
-      inputMobile: mobile,
-      formattedMobile,
-      error: error.message,
-      code: error.code
-    });
-    throw new Error(`Failed to send WhatsApp: ${error.message}`);
-  }
-};
-
-
 
 export const requestOtp = async (req, res, next) => {
   const { mobile } = req.body;
@@ -155,11 +240,30 @@ export const requestOtp = async (req, res, next) => {
   }
 
   try {
-    const user = await User.findOne({ mobile });
+    let user = await User.findOne({ mobile });
+    let isNewUser = false;
+
+    // If user doesn't exist, create a new one with default package
     if (!user) {
-      return next(errorHandler(404, 'User not found'));
+      // Generate a temporary username based on mobile
+      const tempUsername = `user_${mobile.replace(/\D/g, '').slice(-8)}`;
+      
+      user = new User({
+        mobile,
+        username: tempUsername,
+        email: `${tempUsername}@temp.com`, // Temporary email
+        // package will use default 'Full Package' from schema
+        isVerified: false,
+        // No password set for mobile-only authentication
+      });
+      
+      isNewUser = true;
+      console.log('Creating new user with mobile:', mobile);
+    } else {
+      console.log('Existing user found:', user._id);
     }
 
+    // Generate OTP
     const otp = otpGenerator.generate(4, {
       digits: true,
       lowerCaseAlphabets: false,
@@ -168,38 +272,71 @@ export const requestOtp = async (req, res, next) => {
     });
 
     user.otp = otp;
-    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000);
+    user.otpExpires = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+    
     await user.save();
 
+    // Send OTP via SMS
     try {
-      await sendWhatsAppOtp(mobile, otp);
+      await sendSmsOtp(mobile, otp);
       
       res.status(200).json({
         success: true,
-        message: 'OTP sent via WhatsApp',
-        instruction: `If you don't see the message, send "${process.env.WHATSAPP_SANDBOX_PHRASE}" to ${process.env.WHATSAPP_SANDBOX_NUMBER} first`,
-        mobile: mobile.replace(/(\d{3})\d{4}(\d{3})/, '$1****$2') // Mask mobile
+        message: 'OTP sent via SMS',
+        mobile: mobile.replace(/(\d{3})\d{4}(\d{3})/, '$1****$2'),
+        isNewUser: isNewUser
       });
-    } catch (error) {
-      console.error('WhatsApp sending failed:', error);
-      return next(errorHandler(500, 'Failed to send OTP via WhatsApp'));
+    } catch (smsError) {
+      console.error('SMS sending failed:', smsError);
+      return next(errorHandler(500, 'Failed to send OTP via SMS. Please try again.'));
     }
 
   } catch (error) {
+    console.error('Request OTP error:', error);
     next(error);
+  }
+};
+
+// Add a function to check balance (optional)
+export const checkSmsBalance = async (req, res) => {
+  try {
+    const response = await axios.post(
+      QUICKSEND_CONFIG.baseURL,
+      null,
+      {
+        params: {
+          FUN: 'CHECK_BALANCE',
+          with_get: 'true',
+          un: QUICKSEND_CONFIG.email,
+          up: QUICKSEND_CONFIG.apiKey
+        },
+        headers: {
+          'Authorization': `Basic ${Buffer.from(`${QUICKSEND_CONFIG.email}:${QUICKSEND_CONFIG.apiKey}`).toString('base64')}`
+        }
+      }
+    );
+
+    res.json({
+      success: true,
+      balance: response.data
+    });
+  } catch (error) {
+    console.error('Balance check error:', error.response?.data || error.message);
+    res.status(500).json({
+      success: false,
+      error: 'Failed to check balance'
+    });
   }
 };
 
 export const verifyOtp = async (req, res, next) => {
   const { mobile, otp } = req.body;
   
-  
   console.log('Verification request received:', {
     mobile,
     otp,
     time: new Date().toISOString()
   });
-
 
   if (!mobile || !otp) {
     console.log('Missing required fields');
@@ -212,9 +349,6 @@ export const verifyOtp = async (req, res, next) => {
   }
 
   try {
-    const escapedMobile = mobile.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    
-  
     const user = await User.findOne({ mobile });
 
     if (!user) {
@@ -222,7 +356,6 @@ export const verifyOtp = async (req, res, next) => {
       return next(errorHandler(404, 'User not found'));
     }
 
-    
     console.log('OTP Verification Details:', {
       storedOtp: user.otp,
       inputOtp: otp,
@@ -231,7 +364,6 @@ export const verifyOtp = async (req, res, next) => {
       isExpired: user.otpExpires && new Date() > new Date(user.otpExpires)
     });
 
-    
     if (!user.otp || !user.otpExpires) {
       console.log('No active OTP found for user');
       return next(errorHandler(400, 'No active OTP found'));
@@ -247,12 +379,13 @@ export const verifyOtp = async (req, res, next) => {
       return next(errorHandler(410, 'OTP has expired. Please request a new one'));
     }
 
-
+    // Clear OTP and mark user as verified
     user.otp = undefined;
     user.otpExpires = undefined;
+    user.isVerified = true;
     await user.save();
 
-   
+    // Generate token with 7-day expiry
     const token = jwt.sign(
       { 
         id: user._id, 
@@ -260,9 +393,8 @@ export const verifyOtp = async (req, res, next) => {
         mobile: user.mobile
       },
       process.env.JWT_SECRET,
-      { expiresIn: '7d' }
+      { expiresIn: '7d' } // 7 days expiry as requested
     );
-
 
     const userData = user.toObject();
     delete userData.password;
@@ -277,49 +409,37 @@ export const verifyOtp = async (req, res, next) => {
       message: 'OTP verified successfully',
       token,
       user: userData,
-      expiresIn: 24 * 60 * 60
+      expiresIn: 7 * 24 * 60 * 60 // 7 days in seconds
     });
 
   } catch (error) {
-    console.error('OTP Verification Error:', {
-      error: error.message,
-      stack: error.stack,
-      time: new Date().toISOString()
-    });
+    console.error('OTP Verification Error:', error);
     next(errorHandler(500, 'Internal server error during OTP verification'));
   }
 };
-
-
-// In auth.controller.js
-
 export const requestMobileVerification = async (req, res) => {
   const { mobile } = req.body;
   
-  // Generate 4-digit OTP
   const otp = Math.floor(1000 + Math.random() * 9000).toString();
-  const otpExpires = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+  const otpExpires = new Date(Date.now() + 5 * 60 * 1000);
 
   try {
-    // Find or create user with just mobile number
     const user = await User.findOneAndUpdate(
       { mobile },
       { otp, otpExpires },
       { 
         upsert: true,
         new: true,
-        // Disable validation for OTP requests
         runValidators: false 
       }
     );
 
-    // Send OTP via WhatsApp
-    await sendWhatsAppOtp(mobile, otp);
+    await sendSmsOtp(mobile, otp);
 
     res.json({ 
       success: true, 
       message: "OTP sent",
-      tempUserId: user._id // Send back temp ID for verification
+      tempUserId: user._id
     });
   } catch (error) {
     res.status(500).json({ error: "Failed to send OTP" });
@@ -330,7 +450,6 @@ export const verifyMobileWithOtp = async (req, res) => {
   const { mobile, otp, tempUserId } = req.body;
   
   try {
-    // Find by either mobile or tempUserId
     const query = tempUserId ? { _id: tempUserId } : { mobile };
     const user = await User.findOne(query);
     
@@ -338,18 +457,15 @@ export const verifyMobileWithOtp = async (req, res) => {
       return res.status(400).json({ error: "Mobile number not found" });
     }
     
-    // Check OTP
     if (user.otp !== otp || new Date() > user.otpExpires) {
       return res.status(400).json({ error: "Invalid or expired OTP" });
     }
 
-    // Mark as verified without requiring other fields
     user.isVerified = true;
     user.otp = undefined;
     user.otpExpires = undefined;
     await user.save({ validateBeforeSave: false });
 
-    // Return verification token for completing signup
     const token = jwt.sign(
       { mobile: user.mobile, tempUserId: user._id },
       process.env.JWT_SECRET,
@@ -367,11 +483,11 @@ export const verifyMobileWithOtp = async (req, res) => {
     res.status(500).json({ error: "Verification failed" });
   }
 };
+
 export const completeSignup = async (req, res) => {
   const { mobile, username, email, tempUserId } = req.body;
 
   try {
-    
     const user = await User.findOne({ 
       _id: tempUserId,
       mobile,
@@ -382,12 +498,10 @@ export const completeSignup = async (req, res) => {
       return res.status(400).json({ error: "Mobile not verified or user not found" });
     }
 
-  
     if (!username || !email) {
       return res.status(400).json({ error: "Username and email are required" });
     }
 
-    
     const existingUser = await User.findOne({
       $or: [{ email }, { username }],
       _id: { $ne: tempUserId }
@@ -401,7 +515,6 @@ export const completeSignup = async (req, res) => {
       });
     }
 
- 
     user.username = username;
     user.email = email;
     user.isVerified = true;
@@ -423,7 +536,7 @@ export const completeSignup = async (req, res) => {
       success: true, 
       token,
       user: userData,
-      expiresIn: 7 * 24 * 60 * 60 // 7 days in seconds
+      expiresIn: 7 * 24 * 60 * 60
     });
   } catch (error) {
     console.error('Signup error:', error);

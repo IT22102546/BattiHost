@@ -10,13 +10,14 @@ import {
   deleteBannerAd,
   updateBannerAdStatus,
   getActiveBannerAds,
-  incrementBannerAdViews
+  incrementBannerAdViews,
+  incrementBannerAdClicks
 } from "../controllers/bannerAd.controller.js";
 
 const router = express.Router();
 
-// Set upload directory path - using your specific path
-const uploadsPath = path.resolve('D:/Batti-Adds/Batti-Adds/api/Frontend/uploads/banner-ads');
+// Use the same relative path structure as advertisement routes
+const uploadsPath = path.resolve(process.cwd(), 'uploads', 'banner-ads');
 
 // Ensure uploads directory exists
 const ensureUploadsDirExists = () => {
@@ -45,7 +46,7 @@ ensureUploadsDirExists();
 const upload = multer({
   storage: storage,
   limits: {
-    fileSize: 25 * 1024 * 1024 // 25MB per file
+    fileSize: 50 * 1024 * 1024 // 50MB per file
   },
   fileFilter: (req, file, cb) => {
     const filetypes = /jpeg|jpg|png|gif|webp/;
@@ -69,5 +70,6 @@ router.put("/:id", upload.single("image"), updateBannerAd);
 router.delete("/:id", deleteBannerAd);
 router.patch("/:id/status", updateBannerAdStatus);
 router.post("/:id/view", incrementBannerAdViews);
+router.post("/:id/click", incrementBannerAdClicks);
 
 export default router;

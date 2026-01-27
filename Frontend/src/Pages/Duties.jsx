@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { FaEye, FaEdit, FaTrash, FaPlus, FaBold, FaLink } from "react-icons/fa";
+import { FaEye, FaEdit, FaTrash, FaPlus, FaBold, FaLink, FaCalendarAlt, FaSort } from "react-icons/fa";
 
-// Sample duties data
+// Sample duties data with updatedAt field
 const sampleDuties = [
   {
     id: "#D001",
@@ -13,6 +13,7 @@ const sampleDuties = [
       "Ensure content meets <a href='https://example.com/guidelines' target='_blank'>brand guidelines</a>"
     ],
     status: "Active",
+    updatedAt: "2024-01-15T10:30:00.000Z"
   },
   {
     id: "#D002",
@@ -24,8 +25,47 @@ const sampleDuties = [
       "Escalate critical issues to technical team"
     ],
     status: "Inactive",
+    updatedAt: "2024-01-10T14:45:00.000Z"
   },
 ];
+
+// Format date function
+function formatDate(dateString) {
+  if (!dateString) return 'N/A';
+  
+  const date = new Date(dateString);
+  const now = new Date();
+  const diffTime = Math.abs(now - date);
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+  
+  if (diffDays === 0) {
+    return 'Today';
+  } else if (diffDays === 1) {
+    return 'Yesterday';
+  } else if (diffDays < 7) {
+    return `${diffDays} days ago`;
+  } else {
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  }
+}
+
+// Format date for detailed view
+function formatDetailedDate(dateString) {
+  if (!dateString) return 'Not available';
+  
+  const date = new Date(dateString);
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
 
 // Rich Text Editor Component for Conditions
 function RichTextEditor({ value, onChange, placeholder }) {
@@ -168,6 +208,15 @@ function StatusBadge({ status }) {
   );
 }
 
+function LastUpdatedBadge({ date }) {
+  return (
+    <div className="flex items-center gap-1 text-xs text-gray-400">
+      <FaCalendarAlt size={10} />
+      <span>{formatDate(date)}</span>
+    </div>
+  );
+}
+
 function IconBtn({ icon, onClick, color }) {
   return (
     <button
@@ -195,6 +244,7 @@ export default function Duties() {
   });
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [sortBy, setSortBy] = useState("newest"); // "newest" or "oldest"
 
   useEffect(() => {
     fetchDuties();
@@ -207,17 +257,34 @@ export default function Duties() {
   const fetchDuties = async () => {
     try {
       setLoading(true);
-      const response = await fetch("/api/duties");
+      const response = await fetch("https://bc.battiads.com/api/duties");
       const data = await response.json();
       if (data.success) {
-        setDuties(data.duties);
+        // Sort duties by updatedAt in descending order (newest first)
+        const sortedDuties = data.duties.sort((a, b) => 
+          new Date(b.updatedAt) - new Date(a.updatedAt)
+        );
+        setDuties(sortedDuties);
       }
     } catch (error) {
       console.error("Error fetching duties:", error);
-      // Fallback to sample data if API fails
-      setDuties(sampleDuties);
+      // Fallback to sample data if API fails, also sorted
+      const sortedSampleDuties = sampleDuties.sort((a, b) => 
+        new Date(b.updatedAt) - new Date(a.updatedAt)
+      );
+      setDuties(sortedSampleDuties);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Sort duties based on current sort preference
+  const getSortedDuties = (dutiesList) => {
+    const sorted = [...dutiesList];
+    if (sortBy === "newest") {
+      return sorted.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+    } else {
+      return sorted.sort((a, b) => new Date(a.updatedAt) - new Date(b.updatedAt));
     }
   };
 
@@ -254,25 +321,24 @@ export default function Duties() {
     setEditingId(null);
   };
 
-const handleEdit = (duty) => {
-  setFormData({
-    title: duty.title,
-    description: duty.description,
-    conditions: [...duty.conditions],
-    status: duty.status
-  });
-  setEditingId(duty._id); // Use _id instead of id
-  setAddEditModal(true);
-};
+  const handleEdit = (duty) => {
+    setFormData({
+      title: duty.title,
+      description: duty.description,
+      conditions: [...duty.conditions],
+      status: duty.status
+    });
+    setEditingId(duty._id);
+    setAddEditModal(true);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
     try {
-     const url = editingId ? `/api/duties/${editingId}` : "/api/duties";
+      const url = editingId ? `https://bc.battiads.com/api/duties/${editingId}` : "https://bc.battiads.com/api/duties";
       const method = editingId ? "PUT" : "POST";
       
-      // Generate ID for new duties
       const submitData = editingId 
         ? formData 
         : { ...formData, id: generateId() };
@@ -290,7 +356,7 @@ const handleEdit = (duty) => {
       if (data.success) {
         setAddEditModal(false);
         resetForm();
-        fetchDuties();
+        fetchDuties(); // This will re-fetch and re-sort the duties
       }
     } catch (error) {
       console.error("Error saving duty:", error);
@@ -300,20 +366,24 @@ const handleEdit = (duty) => {
 
   const handleDelete = async () => {
     try {
-      const response = await fetch(`/api/duties/${deleteModal}`, {
-  method: "DELETE",
-});
+      const response = await fetch(`https://bc.battiads.com/api/duties/${deleteModal}`, {
+        method: "DELETE",
+      });
       
       const data = await response.json();
       
       if (data.success) {
         setDeleteModal(null);
-        fetchDuties();
+        fetchDuties(); // This will re-fetch and re-sort the duties
       }
     } catch (error) {
       console.error("Error deleting duty:", error);
       alert("Error deleting duty. Please try again.");
     }
+  };
+
+  const toggleSort = () => {
+    setSortBy(sortBy === "newest" ? "oldest" : "newest");
   };
 
   const filteredDuties = duties.filter(
@@ -322,6 +392,9 @@ const handleEdit = (duty) => {
        duty.description.toLowerCase().includes(search.toLowerCase())) &&
       (!statusFilter || duty.status === statusFilter)
   );
+
+  // Apply sorting to filtered duties
+  const sortedAndFilteredDuties = getSortedDuties(filteredDuties);
 
   if (loading) {
     return (
@@ -332,7 +405,7 @@ const handleEdit = (duty) => {
   }
 
   return (
-    <div className="p-8 min-h-screen text-gray-100">
+    <div className="p-8 min-h-screen text-gray-100 ml-4 mr-4 mt-4">
       <h1 className="text-2xl font-bold mb-1">Duties and Responsibilities</h1>
       <p className="text-sm text-gray-400 mb-6">
         Manage team duties, responsibilities, and performance conditions
@@ -358,15 +431,25 @@ const handleEdit = (duty) => {
             <option value="Inactive">Inactive</option>
           </select>
         </div>
-        <button
-          className="bg-[#FAD007] text-gray-900 font-semibold px-5 py-2 rounded-lg shadow"
-          onClick={() => {
-            resetForm();
-            setAddEditModal(true);
-          }}
-        >
-          + Add New
-        </button>
+        <div className="flex gap-2">
+          <button
+            className="flex items-center gap-2 bg-[#1F2027] border border-gray-800 text-gray-300 font-medium px-4 py-2 rounded-lg hover:bg-gray-800 transition"
+            onClick={toggleSort}
+            title={`Sort by ${sortBy === "newest" ? "oldest first" : "newest first"}`}
+          >
+            <FaSort size={14} />
+            {sortBy === "newest" ? "Newest First" : "Oldest First"}
+          </button>
+          <button
+            className="bg-[#FAD007] text-gray-900 font-semibold px-5 py-2 rounded-lg shadow"
+            onClick={() => {
+              resetForm();
+              setAddEditModal(true);
+            }}
+          >
+            + Add New
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-lg">
@@ -378,11 +461,12 @@ const handleEdit = (duty) => {
               <th className="px-4 py-3 font-medium text-left">Description</th>
               <th className="px-4 py-3 font-medium text-left">No. of Conditions</th>
               <th className="px-4 py-3 font-medium text-left">Status</th>
+              <th className="px-4 py-3 font-medium text-left">Last Updated</th>
               <th className="px-4 py-3 font-medium text-left">Actions</th>
             </tr>
           </thead>
           <tbody>
-            {filteredDuties.map((duty, idx) => (
+            {sortedAndFilteredDuties.map((duty, idx) => (
               <tr key={idx} className={`hover:bg-gray-800 ${idx % 2 === 0 ? 'bg-[#1F2027]' : 'bg-[#0F0F0F]'}`}>
                 <td className="px-4 py-3">{duty.id}</td>
                 <td className="px-4 py-3 font-medium">{duty.title}</td>
@@ -390,6 +474,9 @@ const handleEdit = (duty) => {
                 <td className="px-4 py-3">{duty.conditions.length}</td>
                 <td className="px-4 py-3">
                   <StatusBadge status={duty.status} />
+                </td>
+                <td className="px-4 py-3">
+                  <LastUpdatedBadge date={duty.updatedAt} />
                 </td>
                 <td className="px-4 py-3 flex gap-2">
                   <IconBtn
@@ -402,8 +489,8 @@ const handleEdit = (duty) => {
                   />
                   <IconBtn
                     icon={<FaTrash size={22} color="#ef4444" />}
-                    onClick={() => setDeleteModal(duty._id)} // Use _id instead of id
-                    />
+                    onClick={() => setDeleteModal(duty._id)}
+                  />
                 </td>
               </tr>
             ))}
@@ -411,57 +498,65 @@ const handleEdit = (duty) => {
         </table>
       </div>
 
-{/* View Duty Modal */}
-{viewModal && (
-  <div className="fixed inset-0 z-50">
-    <div className="absolute inset-0 bg-black bg-opacity-60" onClick={() => setViewModal(null)}></div>
-    <div className="fixed right-0 top-0 h-full w-full max-w-xl bg-[#141519] flex flex-col">
-      <div className="flex justify-between items-center p-6 border-b border-gray-800 flex-shrink-0">
-        <h2 className="text-lg font-semibold">View Duty Details</h2>
-        <button onClick={() => setViewModal(null)} className="text-gray-400 hover:text-gray-200 text-xl">&times;</button>
-      </div>
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="bg-black p-6 rounded-lg w-full mx-auto">
-          <div className="border-b border-gray-800 mb-4">
-            <h3 className="text-base font-semibold text-gray-100 mb-2">Duty Information</h3>
-          </div>
-          <div className="grid grid-cols-1 gap-y-5">
-            <div className="flex">
-              <div className="text-[#f7d103] font-medium text-sm w-1/3">ID:</div>
-              <div className="text-gray-100 text-sm">{viewModal.id}</div>
+      {/* View Duty Modal */}
+      {viewModal && (
+        <div className="fixed inset-0 z-50">
+          <div className="absolute inset-0 bg-black bg-opacity-60" onClick={() => setViewModal(null)}></div>
+          <div className="fixed right-0 top-0 h-full w-full max-w-xl bg-[#141519] flex flex-col">
+            <div className="flex justify-between items-center p-6 border-b border-gray-800 flex-shrink-0">
+              <h2 className="text-lg font-semibold">View Duty Details</h2>
+              <button onClick={() => setViewModal(null)} className="text-gray-400 hover:text-gray-200 text-xl">&times;</button>
             </div>
-            
-            <div className="flex">
-              <div className="text-[#f7d103] font-medium text-sm w-1/3">Title:</div>
-              <div className="text-gray-100 text-sm">{viewModal.title}</div>
-            </div>
-            
-            <div className="flex">
-              <div className="text-[#f7d103] font-medium text-sm w-1/3">Description:</div>
-              <div className="text-gray-100 text-sm">{viewModal.description}</div>
-            </div>
-            
-            <div className="flex">
-              <div className="text-[#f7d103] font-medium text-sm w-1/3">Status:</div>
-              <div><StatusBadge status={viewModal.status} /></div>
-            </div>
-            
-            <div className="flex flex-col">
-              <div className="text-[#f7d103] font-medium text-sm mb-2">Conditions:</div>
-              <ul className="list-disc list-inside text-gray-100 text-sm pl-4 space-y-2">
-                {viewModal.conditions.map((condition, index) => (
-                  <li key={index} className="mb-1">
-                    <RenderHTML html={condition} />
-                  </li>
-                ))}
-              </ul>
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="bg-black p-6 rounded-lg w-full mx-auto">
+                <div className="border-b border-gray-800 mb-4">
+                  <h3 className="text-base font-semibold text-gray-100 mb-2">Duty Information</h3>
+                </div>
+                <div className="grid grid-cols-1 gap-y-5">
+                  <div className="flex">
+                    <div className="text-[#f7d103] font-medium text-sm w-1/3">ID:</div>
+                    <div className="text-gray-100 text-sm">{viewModal.id}</div>
+                  </div>
+                  
+                  <div className="flex">
+                    <div className="text-[#f7d103] font-medium text-sm w-1/3">Title:</div>
+                    <div className="text-gray-100 text-sm">{viewModal.title}</div>
+                  </div>
+                  
+                  <div className="flex">
+                    <div className="text-[#f7d103] font-medium text-sm w-1/3">Description:</div>
+                    <div className="text-gray-100 text-sm">{viewModal.description}</div>
+                  </div>
+                  
+                  <div className="flex">
+                    <div className="text-[#f7d103] font-medium text-sm w-1/3">Status:</div>
+                    <div><StatusBadge status={viewModal.status} /></div>
+                  </div>
+
+                  <div className="flex">
+                    <div className="text-[#f7d103] font-medium text-sm w-1/3">Last Updated:</div>
+                    <div className="text-gray-100 text-sm flex items-center gap-1">
+                      <FaCalendarAlt size={12} />
+                      {formatDetailedDate(viewModal.updatedAt)}
+                    </div>
+                  </div>
+                  
+                  <div className="flex flex-col">
+                    <div className="text-[#f7d103] font-medium text-sm mb-2">Conditions:</div>
+                    <ul className="list-disc list-inside text-gray-100 text-sm pl-4 space-y-2">
+                      {viewModal.conditions.map((condition, index) => (
+                        <li key={index} className="mb-1">
+                          <RenderHTML html={condition} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-)}
+      )}
 
       {/* Add/Edit Duty Modal */}
       {addEditModal && (

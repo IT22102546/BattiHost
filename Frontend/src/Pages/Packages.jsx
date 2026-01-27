@@ -38,10 +38,12 @@ export default function Packages() {
     fetchPackages();
   }, []);
 
+  
+
   const fetchPackages = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/packages');
+      const response = await fetch('https://bc.battiads.com/api/packages');
       const data = await response.json();
       
       if (data.success) {
@@ -113,7 +115,7 @@ export default function Packages() {
 
   const removePackage = async (id) => {
     try {
-      const response = await fetch(`/api/packages/${id}`, {
+      const response = await fetch(`https://bc.battiads.com/api/packages/${id}`, {
         method: 'DELETE'
       });
       
@@ -199,7 +201,7 @@ export default function Packages() {
     }
     
     try {
-      const url = isEditMode ? `/api/packages/${formData._id}` : '/api/packages';
+      const url = isEditMode ? `https://bc.battiads.com/api/packages/${formData._id}` : 'https://bc.battiads.com/api/packages';
       const method = isEditMode ? 'PUT' : 'POST';
       
       // Determine icon based on package type
@@ -312,7 +314,7 @@ export default function Packages() {
 
   return (
     <>
-      <div className="space-y-6 px-2 text-white">
+      <div className="space-y-6 px-2 text-white ml-4 mr-4 mt-4">
         {/* Header */}
         <div className="flex flex-col gap-1 mb-2">
           <h1 className="text-3xl font-bold text-white">Package Management</h1>
@@ -503,7 +505,8 @@ export default function Packages() {
                     </td>
                     
                     <td className="px-6 py-4 whitespace-nowrap text-sm">
-                      <img src={pkg.icon || (pkg.type === "Digital" ? digitalIcon : regularIcon)} alt={pkg.name} className="w-8 h-8 object-contain" />
+                     <img src={pkg.icon || (pkg.type === "Digital" ? digitalIcon : regularIcon)} />
+
                     </td>
                     
                     <td className="px-6 py-4 whitespace-nowrap">

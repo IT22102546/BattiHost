@@ -39,13 +39,17 @@ export default function Banners() {
     description: "", 
     startDate: "", 
     endDate: "", 
-    status: "Active" 
+    status: "Active",
+    linkType: "external",
+    externalLink: "",
+    internalLink: "",
+    target: "_blank"
   });
   const [imageFile, setImageFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [imageViewModal, setImageViewModal] = useState(null);
-  const [imagePreview, setImagePreview] = useState(null); 
+  const [imagePreview, setImagePreview] = useState(null);
 
   // Fetch ads from API
   const fetchAds = async () => {
@@ -55,7 +59,7 @@ export default function Banners() {
       if (statusFilter) queryParams.append("status", statusFilter);
       if (search) queryParams.append("search", search);
       
-      const response = await fetch(`/api/banner-ads?${queryParams}`);
+      const response = await fetch(`https://bc.battiads.com/api/banner-ads?${queryParams}`);
       const data = await response.json();
       setAds(data);
     } catch (error) {
@@ -102,14 +106,18 @@ export default function Banners() {
       formDataToSend.append("startDate", formData.startDate);
       formDataToSend.append("endDate", formData.endDate);
       formDataToSend.append("status", formData.status);
+      formDataToSend.append("linkType", formData.linkType);
+      formDataToSend.append("externalLink", formData.externalLink);
+      formDataToSend.append("internalLink", formData.internalLink);
+      formDataToSend.append("target", formData.target);
       
       if (imageFile) {
         formDataToSend.append("image", imageFile);
       }
 
       const url = editModal 
-        ? `/api/banner-ads/${editModal._id}`
-        : "/api/banner-ads";
+        ? `https://bc.battiads.com/api/banner-ads/${editModal._id}`
+        : "https://bc.battiads.com/api/banner-ads";
       
       const method = editModal ? "PUT" : "POST";
       
@@ -124,7 +132,17 @@ export default function Banners() {
       }
 
       // Reset form and refresh data
-      setFormData({ name: "", description: "", startDate: "", endDate: "", status: "Active" });
+      setFormData({ 
+        name: "", 
+        description: "", 
+        startDate: "", 
+        endDate: "", 
+        status: "Active",
+        linkType: "external",
+        externalLink: "",
+        internalLink: "",
+        target: "_blank"
+      });
       setImageFile(null);
       setImagePreview(null);
       setAddModal(false);
@@ -141,7 +159,7 @@ export default function Banners() {
     if (!window.confirm("Are you sure you want to delete this banner ad?")) return;
     
     try {
-      const response = await fetch(`/api/banner-ads/${id}`, {
+      const response = await fetch(`https://bc.battiads.com/api/banner-ads/${id}`, {
         method: "DELETE"
       });
       
@@ -162,7 +180,11 @@ export default function Banners() {
       description: ad.description,
       startDate: new Date(ad.startDate).toISOString().split('T')[0],
       endDate: new Date(ad.endDate).toISOString().split('T')[0],
-      status: ad.status
+      status: ad.status,
+      linkType: ad.linkType || "external",
+      externalLink: ad.externalLink || "",
+      internalLink: ad.internalLink || "",
+      target: ad.target || "_blank"
     });
     // Set preview to existing image
     setImagePreview(getImageUrl(ad.image));
@@ -176,7 +198,15 @@ export default function Banners() {
   };
 
   const getImageUrl = (filename) => {
-    return `http://localhost:3000/uploads/banner-ads/${filename}`;
+    return `https://bc.battiads.com/uploads/banner-ads/${filename}`;
+  };
+
+  const getDisplayLink = (ad) => {
+    if (ad.linkType === "external") {
+      return ad.externalLink || "No link";
+    } else {
+      return ad.internalLink || "No link";
+    }
   };
 
   const closeAddModal = () => {
@@ -187,7 +217,7 @@ export default function Banners() {
   };
 
   return (
-    <div className="p-8 min-h-screen text-gray-100">
+    <div className="p-8 min-h-screen text-gray-100 ml-4 mr-4 mt-4">
       <h1 className="text-2xl font-bold mb-1">Banner Ads</h1>
       <p className="text-sm text-gray-400 mb-6">
         Monitor key metrics, optimize workflows, and drive business growth
@@ -224,7 +254,17 @@ export default function Banners() {
           className="bg-[#FAD007] text-gray-900 font-semibold px-5 py-2 rounded-lg shadow"
           onClick={() => {
             setEditModal(null);
-            setFormData({ name: "", description: "", startDate: "", endDate: "", status: "Active" });
+            setFormData({ 
+              name: "", 
+              description: "", 
+              startDate: "", 
+              endDate: "", 
+              status: "Active",
+              linkType: "external",
+              externalLink: "",
+              internalLink: "",
+              target: "_blank"
+            });
             setImageFile(null);
             setImagePreview(null);
             setAddModal(true);
@@ -236,14 +276,14 @@ export default function Banners() {
 
       {loading && <div className="text-center py-4">Loading...</div>}
       
-      <div className="overflow-x-auto rounded-lg ">
+      <div className="overflow-x-auto rounded-lg">
         <table className="min-w-full text-sm">
           <thead>
-            <tr className=" text-gray-400">
+            <tr className="text-gray-400">
               <th className="px-4 py-3 font-medium text-left">Ad Id</th>
               <th className="px-4 py-3 font-medium text-left">Image</th>
               <th className="px-4 py-3 font-medium text-left">Name</th>
-              <th className="px-4 py-3 font-medium text-left">Placement</th>
+              <th className="px-4 py-3 font-medium text-left">Link</th>
               <th className="px-4 py-3 font-medium text-left">Display Date Range</th>
               <th className="px-4 py-3 font-medium text-left">Status</th>
               <th className="px-4 py-3 font-medium text-left">Actions</th>
@@ -262,7 +302,17 @@ export default function Banners() {
                   />
                 </td>
                 <td className="px-4 py-3">{ad.name}</td>
-                <td className="px-4 py-3 max-w-xs truncate">{ad.placement}</td>
+                <td className="px-4 py-3 max-w-xs truncate">
+                  <a 
+                    href={getDisplayLink(ad)} 
+                    target={ad.target || "_blank"} 
+                    rel="noopener noreferrer"
+                    className="text-blue-400 hover:text-blue-300"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {getDisplayLink(ad)}
+                  </a>
+                </td>
                 <td className="px-4 py-3">{formatDateRange(ad.startDate, ad.endDate)}</td>
                 <td className="px-4 py-3">
                   <StatusBadge status={ad.status} />
@@ -321,38 +371,55 @@ export default function Banners() {
               <button onClick={() => setViewModal(null)} className="text-gray-400 hover:text-gray-200 text-xl">&times;</button>
             </div>
             <div className="bg-black m-6 p-6 rounded-lg w-full max-w-lg mx-auto">
-                <div className="border-b border-gray-800 mb-4 ">
-                <h3 className="text-base font-semibold text-gray-100 mb-2 ">Banner Ads Information</h3>
+              <div className="border-b border-gray-800 mb-4">
+                <h3 className="text-base font-semibold text-gray-100 mb-2">Banner Ads Information</h3>
+              </div>
+              <div className="grid grid-cols-2 gap-y-5 gap-x-2 items-center">
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Image:</div>
+                <div className="flex items-center">
+                  <img 
+                    src={getImageUrl(viewModal.image)} 
+                    alt="ad" 
+                    className="w-16 h-12 object-cover rounded cursor-pointer"
+                    onClick={() => setImageViewModal(viewModal)}
+                  />
                 </div>
-                <div className="grid grid-cols-2 gap-y-5 gap-x-2 items-center">
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Image:</div>
-                  <div className="flex items-center">
-                    <img 
-                      src={getImageUrl(viewModal.image)} 
-                      alt="ad" 
-                      className="w-16 h-12 object-cover rounded cursor-pointer"
-                      onClick={() => setImageViewModal(viewModal)}
-                    />
-                  </div>
 
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Name:</div>
-                  <div className="text-gray-100 text-sm">{viewModal.name}</div>
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Name:</div>
+                <div className="text-gray-100 text-sm">{viewModal.name}</div>
 
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Description:</div>
-                  <div className="text-gray-100 text-sm">{viewModal.description}</div>
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Description:</div>
+                <div className="text-gray-100 text-sm">{viewModal.description}</div>
 
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Placements:</div>
-                  <div className="text-gray-100 text-sm">{viewModal.placement}</div>
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Link Type:</div>
+                <div className="text-gray-100 text-sm capitalize">{viewModal.linkType}</div>
 
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Displaying Date:</div>
-                  <div className="text-gray-100 text-sm">{formatDateRange(viewModal.startDate, viewModal.endDate)}</div>
-
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Status:</div>
-                  <div><StatusBadge status={viewModal.status} /></div>
-
-                  <div className="text-[#f7d103] font-medium text-sm flex items-center">Views:</div>
-                  <div className="text-gray-100 text-sm">{viewModal.views}</div>
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">
+                  {viewModal.linkType === 'external' ? 'External Link:' : 'Internal Link:'}
                 </div>
+                <div className="text-gray-100 text-sm">
+                  <a 
+                    href={viewModal.linkType === 'external' ? viewModal.externalLink : viewModal.internalLink} 
+                    target={viewModal.target || "_blank"} 
+                    rel="noopener noreferrer"
+                    className="text-blue-400 hover:text-blue-300 break-all"
+                  >
+                    {viewModal.linkType === 'external' ? viewModal.externalLink : viewModal.internalLink}
+                  </a>
+                </div>
+
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Target:</div>
+                <div className="text-gray-100 text-sm">{viewModal.target}</div>
+
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Displaying Date:</div>
+                <div className="text-gray-100 text-sm">{formatDateRange(viewModal.startDate, viewModal.endDate)}</div>
+
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Status:</div>
+                <div><StatusBadge status={viewModal.status} /></div>
+
+                <div className="text-[#f7d103] font-medium text-sm flex items-center">Views:</div>
+                <div className="text-gray-100 text-sm">{viewModal.views}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -418,6 +485,83 @@ export default function Banners() {
                           onChange={(e) => handleInputChange("description", e.target.value)}
                           required
                         />
+                      </div>
+
+                      {/* Link Configuration */}
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-sm font-medium mb-2 text-gray-300">
+                            Link Type <span className="text-yellow-500">*</span>
+                          </label>
+                          <div className="flex gap-4">
+                            <label className="flex items-center">
+                              <input
+                                type="radio"
+                                name="linkType"
+                                value="external"
+                                checked={formData.linkType === "external"}
+                                onChange={(e) => handleInputChange("linkType", e.target.value)}
+                                className="mr-2"
+                              />
+                              External Link
+                            </label>
+                            <label className="flex items-center">
+                              <input
+                                type="radio"
+                                name="linkType"
+                                value="internal"
+                                checked={formData.linkType === "internal"}
+                                onChange={(e) => handleInputChange("linkType", e.target.value)}
+                                className="mr-2"
+                              />
+                              Internal Link
+                            </label>
+                          </div>
+                        </div>
+
+                        {formData.linkType === "external" ? (
+                          <div>
+                            <label className="block text-sm font-medium mb-2 text-gray-300">
+                              External URL <span className="text-yellow-500">*</span>
+                            </label>
+                            <input 
+                              type="url" 
+                              className="w-full bg-[#141518] border-gray-800 rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-yellow-500" 
+                              placeholder="https://example.com" 
+                              value={formData.externalLink}
+                              onChange={(e) => handleInputChange("externalLink", e.target.value)}
+                              required={formData.linkType === "external"}
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block text-sm font-medium mb-2 text-gray-300">
+                              Internal Path <span className="text-yellow-500">*</span>
+                            </label>
+                            <input 
+                              type="text" 
+                              className="w-full bg-[#141518] border-gray-800 rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-yellow-500" 
+                              placeholder="/products/example" 
+                              value={formData.internalLink}
+                              onChange={(e) => handleInputChange("internalLink", e.target.value)}
+                              required={formData.linkType === "internal"}
+                            />
+                          </div>
+                        )}
+
+                        <div>
+                          <label className="block text-sm font-medium mb-2 text-gray-300">
+                            Link Target
+                          </label>
+                          <select
+                            className="w-full bg-[#141518] border-gray-800 rounded px-3 py-2 text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-yellow-500"
+                            value={formData.target}
+                            onChange={(e) => handleInputChange("target", e.target.value)}
+                          >
+                            <option value="_blank">New Tab (_blank)</option>
+                            <option value="_self">Same Tab (_self)</option>
+                          </select>
+                        </div>
                       </div>
                       
                       <div className="grid grid-cols-2 gap-4">

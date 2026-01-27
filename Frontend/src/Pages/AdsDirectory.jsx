@@ -1,29 +1,34 @@
 import { useState, useEffect, useRef } from "react";
 import {
-  FiSearch,
-  FiFilter,
-  FiCalendar,
-  FiPhone,
-  FiMapPin,
-  FiTag,
-  FiUser,
-  FiCheckCircle,
-  FiXCircle,
-  FiClock,
-  FiEye,
-  FiTrash2,
-  FiChevronLeft,
-  FiChevronRight,
-  FiChevronsLeft,
-  FiChevronsRight,
-  FiMoreHorizontal,
-  FiSave,
-  FiX,
-  FiMaximize,
-} from "react-icons/fi";
-import { FaCircleCheck, FaCircleXmark } from "react-icons/fa6";
-import { FaUserGroup } from "react-icons/fa6";
-import { CgSandClock } from "react-icons/cg";
+  Search,
+  Filter,
+  Calendar,
+  Phone,
+  MapPin,
+  Tag,
+  User,
+  CheckCircle,
+  XCircle,
+  Clock,
+  Eye,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  MoreHorizontal,
+  Save,
+  X,
+  Maximize,
+  Users,
+  Edit,
+  Download,
+  ArrowLeft,
+  Globe,
+  EyeOff
+} from "lucide-react";
+import { useNavigate, useLocation } from "react-router-dom";
+
 export default function AdsDirectory() {
   const [ads, setAds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +39,8 @@ export default function AdsDirectory() {
     category: "all",
     district: "all",
     search: "",
+    username: "",
+    userId: "",
   });
   const [showFilters, setShowFilters] = useState(false);
   const [selectedAd, setSelectedAd] = useState(null);
@@ -49,7 +56,12 @@ export default function AdsDirectory() {
   const [selectedAds, setSelectedAds] = useState([]);
   const [selectAll, setSelectAll] = useState(false);
 
-  // Pagination
+  const [showApprovalModal, setShowApprovalModal] = useState(false);
+  const [approvalData, setApprovalData] = useState({
+    district: "",
+    category: ""
+  });
+
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage] = useState(10);
   const [sorting, setSorting] = useState({
@@ -57,41 +69,172 @@ export default function AdsDirectory() {
     direction: "desc",
   });
 
-  // Slide in modal
   const [isSlideOpen, setIsSlideOpen] = useState(false);
 
-  // Image management states
   const [editedImages, setEditedImages] = useState([]);
   const [imagesModified, setImagesModified] = useState(false);
   const [fullscreenImage, setFullscreenImage] = useState(null);
 
-  // Fetch advertisements
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const districtOptions = [
+    "Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo",
+    "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara",
+    "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar",
+    "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya",
+    "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"
+  ];
+
+  const categoryOptions = [
+    'Land Sale',
+    'House Sale',
+    'Vacancies',
+    'Baby Staff',
+    'Business Ads',
+    'Rent',
+    'Service',
+    'Courses',
+    'Vehicles',
+    'Electronics',
+    'Clothes',
+    'Other',
+    'Health & Beauty',
+    'Shop Sale',
+    'Food & Events'
+  ];
+
+  // Check for filters from user management page
+  useEffect(() => {
+    const checkForFilters = () => {
+      const storedFilters = sessionStorage.getItem('adsDirectoryFilters');
+      if (storedFilters) {
+        try {
+          const filterData = JSON.parse(storedFilters);
+          if (Date.now() - filterData.timestamp < 5 * 60 * 1000) {
+            setFilters(prev => ({
+              ...prev,
+              userId: filterData.userId || "",
+              username: filterData.username || "",
+              status: filterData.status || "all"
+            }));
+            setSuccess(`Showing ${filterData.status} ads for user: ${filterData.username}`);
+            
+            setTimeout(() => {
+              sessionStorage.removeItem('adsDirectoryFilters');
+            }, 1000);
+          }
+        } catch (err) {
+          console.error("Error parsing stored filters:", err);
+        }
+      }
+
+      if (location.state) {
+        const { userId, userFilter, statusFilter } = location.state;
+        if (userId || userFilter || statusFilter) {
+          setFilters(prev => ({
+            ...prev,
+            userId: userId || "",
+            username: userFilter || "",
+            status: statusFilter || "all"
+          }));
+          
+          if (userFilter && statusFilter) {
+            setSuccess(`Showing ${statusFilter} ads for user: ${userFilter}`);
+          } else if (userFilter) {
+            setSuccess(`Showing ads for user: ${userFilter}`);
+          } else if (statusFilter) {
+            setSuccess(`Showing ${statusFilter} ads`);
+          }
+        }
+      }
+    };
+
+    checkForFilters();
+  }, [location.state]);
+
+  const getImageUrl = (imagePath) => {
+    if (!imagePath) return null;
+
+    if (imagePath.startsWith('ad-') || imagePath.startsWith('digital-ad-')) {
+      return `/uploads/${imagePath}`;
+    }
+
+    if (imagePath.startsWith('/uploads/')) {
+      return imagePath;
+    }
+
+    if (imagePath.startsWith('http')) {
+      return imagePath;
+    }
+
+    return `/uploads/${imagePath}`;
+  };
+
   useEffect(() => {
     const fetchAds = async () => {
       try {
         setError(null);
         setSuccess(null);
         setLoading(true);
-        const response = await fetch("/api/advertisements/list", {
+        
+        // Fetch regular advertisements
+        const regularResponse = await fetch("https://bc.battiads.com/api/advertisements/list", {
           credentials: "include",
         });
 
-        if (!response.ok) {
-          throw new Error("Failed to fetch advertisements");
+        if (!regularResponse.ok) {
+          throw new Error("Failed to fetch regular advertisements");
         }
 
-        const data = await response.json();
+        const regularData = await regularResponse.json();
+        const regularAds = regularData.advertisements || [];
 
-        // Ensure we have an array of advertisements, even if the response is empty
-        const advertisements = data.advertisements || [];
-        setAds(advertisements);
+        // Fetch digital advertisements
+        const digitalResponse = await fetch("https://bc.battiads.com/api/digitaladvertisements/list", {
+          credentials: "include",
+        });
 
-        // Extract unique categories and districts for filters
+        let digitalAds = [];
+        if (digitalResponse.ok) {
+          const digitalData = await digitalResponse.json();
+          digitalAds = digitalData.data || [];
+          
+          // Add isDigital flag and format digital ads to match regular ad structure
+          const formattedDigitalAds = digitalAds.map(ad => ({
+            ...ad,
+            _id: ad._id,
+            heading: ad.groupName || 'Digital Ad',
+            details: ad.groupIntro || '',
+            username: ad.username,
+            phone1: ad.whatsapp || ad.verifiedContact,
+            postingDate: ad.createdAt || ad.postingDate,
+            status: ad.status,
+            adType: 'digital',
+            isDigital: true,
+            images: ad.image ? [ad.image] : [],
+            district: 'Digital',
+            category: 'Digital Advertisement',
+            paymentId: ad.paymentId,
+            paidAt: ad.paidAt,
+            paymentStatus: ad.paymentStatus,
+            rejectionReason: ad.rejectionReason,
+            isPublished: ad.isPublished || false
+          }));
+          
+          digitalAds = formattedDigitalAds;
+        }
+
+        // Combine both types of ads
+        const allAds = [...regularAds, ...digitalAds];
+        setAds(allAds);
+
+        // Extract unique categories and districts from regular ads only
         const uniqueCategories = [
-          ...new Set(advertisements.map((ad) => ad.category).filter(Boolean)),
+          ...new Set(regularAds.map((ad) => ad.category).filter(Boolean)),
         ];
         const uniqueDistricts = [
-          ...new Set(advertisements.map((ad) => ad.district).filter(Boolean)),
+          ...new Set(regularAds.map((ad) => ad.district).filter(Boolean)),
         ];
 
         setCategories(uniqueCategories);
@@ -107,14 +250,12 @@ export default function AdsDirectory() {
 
     fetchAds();
 
-    // Clear messages when unmounting
     return () => {
       setError(null);
       setSuccess(null);
     };
   }, []);
 
-  // Auto-dismiss success and error messages
   useEffect(() => {
     if (success) {
       const timer = setTimeout(() => {
@@ -133,7 +274,6 @@ export default function AdsDirectory() {
     }
   }, [error]);
 
-  // Handle click outside to close action menu
   useEffect(() => {
     function handleClickOutside(event) {
       if (
@@ -151,53 +291,283 @@ export default function AdsDirectory() {
     };
   }, [actionMenuRef, openActionMenuId]);
 
-  // Filter ads based on current filters
+  // UPDATED FUNCTION: Toggle publish status for both regular and digital ads
+// UPDATED FUNCTION: Toggle publish status for both regular and digital ads
+const handleTogglePublish = async (adId = null, isPublished = null) => {
+  try {
+    setActionLoading(true);
+
+    const adsToProcess = adId
+      ? [ads.find(ad => ad._id === adId)]
+      : selectedAds.filter(ad => ad.status === "approved");
+
+    if (adsToProcess.length === 0) {
+      setError("No approved advertisements selected for publish/unpublish");
+      setActionLoading(false);
+      return;
+    }
+
+    // If isPublished is not provided, toggle the first ad's current state
+    let targetPublishState = isPublished;
+    if (targetPublishState === null && adsToProcess[0]) {
+      targetPublishState = !adsToProcess[0].isPublished;
+    }
+
+    const action = targetPublishState ? "publish" : "unpublish";
+    const confirmMessage = adsToProcess.length === 1
+      ? `Are you sure you want to ${action} the advertisement "${adsToProcess[0].heading}"?`
+      : `Are you sure you want to ${action} ${adsToProcess.length} advertisements?`;
+
+    if (!confirm(confirmMessage)) {
+      setActionLoading(false);
+      return;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+
+    // Single ad publish/unpublish
+    if (adId) {
+      const ad = adsToProcess[0];
+      const isDigital = ad.isDigital;
+      
+      try {
+        // FIXED: Use correct endpoint for digital ads
+        const endpoint = isDigital 
+          ? `https://bc.battiads.com/api/digitaladvertisements/${adId}/publish`
+          : `https://bc.battiads.com/api/advertisements/${adId}/publish`;
+
+        console.log(`🔄 ${action}ing ${isDigital ? 'digital' : 'regular'} ad:`, {
+          endpoint,
+          adId,
+          isPublished: targetPublishState
+        });
+
+        const response = await fetch(endpoint, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          credentials: "include",
+          body: JSON.stringify({
+            isPublished: targetPublishState
+          }),
+        });
+
+        const responseData = await response.json();
+        console.log(`📤 ${action} response:`, responseData);
+
+        if (response.ok) {
+          successCount++;
+          // Update local state
+          setAds((prevAds) =>
+            prevAds.map((prevAd) =>
+              prevAd._id === adId
+                ? { ...prevAd, isPublished: targetPublishState }
+                : prevAd
+            )
+          );
+
+          if (selectedAd && selectedAd._id === adId) {
+            setSelectedAd({
+              ...selectedAd,
+              isPublished: targetPublishState
+            });
+          }
+        } else {
+          console.error(`❌ ${action} failed:`, responseData);
+          failCount++;
+        }
+      } catch (error) {
+        console.error(`❌ Error ${action}ing ${isDigital ? 'digital' : 'regular'} ad ${adId}:`, error);
+        failCount++;
+      }
+    } else {
+      // Bulk publish/unpublish - separate regular and digital ads
+      const regularAdIds = adsToProcess.filter(ad => !ad.isDigital).map(ad => ad._id);
+      const digitalAdIds = adsToProcess.filter(ad => ad.isDigital).map(ad => ad._id);
+
+      // Process regular ads
+      if (regularAdIds.length > 0) {
+        try {
+          const response = await fetch("https://bc.battiads.com/api/advertisements/bulk-publish", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              adIds: regularAdIds,
+              isPublished: targetPublishState
+            }),
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            successCount += result.data ? result.data.length : regularAdIds.length;
+          } else {
+            failCount += regularAdIds.length;
+          }
+        } catch (error) {
+          console.error(`❌ Error bulk ${action}ing regular ads:`, error);
+          failCount += regularAdIds.length;
+        }
+      }
+
+      // Process digital ads
+      if (digitalAdIds.length > 0) {
+        try {
+          const response = await fetch("https://bc.battiads.com/api/digitaladvertisements/bulk-publish", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              adIds: digitalAdIds,
+              isPublished: targetPublishState
+            }),
+          });
+
+          if (response.ok) {
+            const result = await response.json();
+            successCount += result.data ? result.data.length : digitalAdIds.length;
+          } else {
+            failCount += digitalAdIds.length;
+          }
+        } catch (error) {
+          console.error(`❌ Error bulk ${action}ing digital ads:`, error);
+          failCount += digitalAdIds.length;
+        }
+      }
+
+      // Update local state for all processed ads
+      setAds((prevAds) =>
+        prevAds.map((prevAd) =>
+          adsToProcess.some(ad => ad._id === prevAd._id)
+            ? { ...prevAd, isPublished: targetPublishState }
+            : prevAd
+        )
+      );
+
+      // Update selected ad if it's in the bulk operation
+      if (selectedAd && adsToProcess.some(ad => ad._id === selectedAd._id)) {
+        setSelectedAd({
+          ...selectedAd,
+          isPublished: targetPublishState
+        });
+      }
+    }
+
+    if (successCount > 0 && failCount === 0) {
+      setSuccess(
+        `${successCount} advertisement${successCount > 1 ? "s" : ""} ${action}ed successfully`
+      );
+    } else if (successCount > 0 && failCount > 0) {
+      setSuccess(
+        `${successCount} advertisement${successCount > 1 ? "s" : ""} ${action}ed successfully. ${failCount} failed.`
+      );
+    } else {
+      setError(
+        `Failed to ${action} ${failCount} advertisement${failCount > 1 ? "s" : ""}`
+      );
+    }
+
+    // Reset selections
+    setSelectedAds([]);
+    setSelectAll(false);
+
+  } catch (err) {
+    console.error(`❌ Error ${action}ing advertisement(s):`, err);
+    setError(err.message || `Failed to ${action} advertisement(s)`);
+  } finally {
+    setActionLoading(false);
+  }
+};
+
+  // Rest of your existing functions remain the same...
   const filteredAds = ads.filter((ad) => {
-    // Filter by status
+    // Status filter
     if (filters.status !== "all" && ad.status !== filters.status) {
       return false;
     }
 
-    // Filter by category
+    // Category filter
     if (filters.category !== "all" && ad.category !== filters.category) {
       return false;
     }
 
-    // Filter by district
+    // District filter
     if (filters.district !== "all" && ad.district !== filters.district) {
       return false;
     }
 
-    // Search by heading, details, or username
+    // User ID filter (from user management) - PRIMARY FILTER
+    if (filters.userId) {
+      if (ad.userId !== filters.userId && ad.userId?._id !== filters.userId) {
+        return false;
+      }
+    }
+
+    // Username filter (fallback)
+    if (filters.username && !filters.userId && ad.username !== filters.username) {
+      return false;
+    }
+
+    // Search filter
     if (filters.search) {
       const searchTerm = filters.search.toLowerCase();
       return (
-        ad.heading.toLowerCase().includes(searchTerm) ||
-        ad.details.toLowerCase().includes(searchTerm) ||
-        ad.username.toLowerCase().includes(searchTerm)
+        (ad.heading && ad.heading.toLowerCase().includes(searchTerm)) ||
+        (ad.details && ad.details.toLowerCase().includes(searchTerm)) ||
+        (ad.username && ad.username.toLowerCase().includes(searchTerm))
       );
     }
 
     return true;
   });
 
-  // Handle filter changes
   const handleFilterChange = (filterName, value) => {
     setFilters((prev) => ({ ...prev, [filterName]: value }));
+    setCurrentPage(1);
   };
 
-  // Handle ad selection for detailed view
+  // Clear username filter
+  const clearUsernameFilter = () => {
+    setFilters(prev => ({ ...prev, username: "" }));
+  };
+
+  // Clear userId filter
+  const clearUserIdFilter = () => {
+    setFilters(prev => ({ ...prev, userId: "", username: "" }));
+  };
+
+  // Clear status filter
+  const clearStatusFilter = () => {
+    setFilters(prev => ({ ...prev, status: "all" }));
+  };
+
+  // Clear all filters
+  const clearAllFilters = () => {
+    setFilters({
+      status: "all",
+      category: "all",
+      district: "all",
+      search: "",
+      username: "",
+      userId: "",
+    });
+    setCurrentPage(1);
+  };
+
   const handleAdSelect = (ad) => {
     setSelectedAd(ad);
-    // Initialize editedImages with the ad's images
     setEditedImages(ad.images ? [...ad.images] : []);
     setImagesModified(false);
     setIsSlideOpen(true);
   };
 
-  // Close detailed view
   const closeDetailView = () => {
-    // Check if there are unsaved image changes
     if (imagesModified) {
       if (
         !confirm(
@@ -209,7 +579,6 @@ export default function AdsDirectory() {
     }
 
     setIsSlideOpen(false);
-    // Wait for slide out animation to complete before clearing the ad data
     setTimeout(() => {
       setSelectedAd(null);
       setRejectionReason("");
@@ -220,7 +589,6 @@ export default function AdsDirectory() {
     }, 300);
   };
 
-  // Handle image removal
   const handleImageRemove = (index) => {
     setEditedImages((prev) => {
       const newImages = [...prev];
@@ -230,42 +598,70 @@ export default function AdsDirectory() {
     });
   };
 
-  // Save image changes
   const handleSaveImages = async () => {
     if (!selectedAd || !imagesModified) return;
 
     setActionLoading(true);
     try {
-      const response = await fetch(
-        `/api/advertisements/${selectedAd._id}/images`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
-            images: editedImages,
-          }),
+      // For digital ads, handle single image update
+      if (selectedAd.isDigital) {
+        const response = await fetch(
+          `https://bc.battiads.com/api/digitaladvertisements/${selectedAd._id}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              image: editedImages[0] || null // Digital ads have single image
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Failed to update digital advertisement image");
         }
-      );
 
-      if (!response.ok) {
-        throw new Error("Failed to update advertisement images");
+        setAds((prevAds) =>
+          prevAds.map((ad) =>
+            ad._id === selectedAd._id ? { ...ad, images: editedImages } : ad
+          )
+        );
+
+        setSelectedAd({ ...selectedAd, images: editedImages });
+        setImagesModified(false);
+        setSuccess("Digital advertisement image updated successfully");
+      } else {
+        // Regular ads with multiple images
+        const response = await fetch(
+          `https://bc.battiads.com/api/advertisements/${selectedAd._id}/images`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify({
+              images: editedImages,
+            }),
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Failed to update advertisement images");
+        }
+
+        setAds((prevAds) =>
+          prevAds.map((ad) =>
+            ad._id === selectedAd._id ? { ...ad, images: editedImages } : ad
+          )
+        );
+
+        setSelectedAd({ ...selectedAd, images: editedImages });
+        setImagesModified(false);
+        setSuccess("Advertisement images updated successfully");
       }
-
-      // Update the ad in the local state
-      setAds((prevAds) =>
-        prevAds.map((ad) =>
-          ad._id === selectedAd._id ? { ...ad, images: editedImages } : ad
-        )
-      );
-
-      // Update selected ad
-      setSelectedAd({ ...selectedAd, images: editedImages });
-
-      setImagesModified(false);
-      setSuccess("Advertisement images updated successfully");
     } catch (error) {
       setError(error.message || "Failed to update images");
     } finally {
@@ -273,179 +669,278 @@ export default function AdsDirectory() {
     }
   };
 
-  // Handle ad approval
-  const handleApprove = async (adId) => {
+  const openApprovalModal = (adId = null, isEdit = false) => {
+    if (adId) {
+      const ad = ads.find(a => a._id === adId);
+      if (ad) {
+        setApprovalData({
+          district: ad.district || "",
+          category: ad.category || ""
+        });
+      }
+    } else {
+      setApprovalData({
+        district: "",
+        category: ""
+      });
+    }
+    setShowApprovalModal(true);
+  };
+
+  const handleUpdateDistrictCategory = async (adId = null) => {
     try {
       setActionLoading(true);
 
-      // Handle single approval or batch approval
       const adsToProcess = adId
         ? ads.filter((ad) => ad._id === adId)
         : selectedAds;
 
-      // Strict validation: Only allow pending ads to be approved
-      const pendingAds = adsToProcess.filter((ad) => ad.status === "pending");
-      const nonPendingAds = adsToProcess.filter(
-        (ad) => ad.status !== "pending"
-      );
+      // Filter out digital ads (they don't have district/category)
+      const regularAdsToProcess = adsToProcess.filter(ad => !ad.isDigital);
 
-      // Show warning for non-pending ads
-      if (nonPendingAds.length > 0) {
-        const nonPendingMessages = nonPendingAds.map(
-          (ad) => `"${ad.title}" (Status: ${ad.status})`
-        );
-        alert(
-          `Cannot approve advertisements that are not pending:\n${nonPendingMessages.join(
-            "\n"
-          )}\n\nOnly pending advertisements can be approved.`
-        );
+      if (regularAdsToProcess.length === 0) {
+        setError("No regular advertisements selected for update. Digital ads don't have district/category.");
+        setActionLoading(false);
+        return;
       }
 
-      if (pendingAds.length === 0) {
-        throw new Error(
-          "No pending advertisements selected for approval. Only pending ads can be approved."
-        );
+      if (!approvalData.district || !approvalData.category) {
+        setError("District and Category are required");
+        setActionLoading(false);
+        return;
       }
 
-      // Confirmation dialog with strict warning
-      const confirmMessage =
-        pendingAds.length === 1
-          ? `⚠️ CONFIRMATION REQUIRED ⚠️\n\nYou are about to approve "${pendingAds[0].title}".\n\nOnce approved, this advertisement:\n• Cannot be changed back to pending\n• Cannot be rejected\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`
-          : `⚠️ CONFIRMATION REQUIRED ⚠️\n\nYou are about to approve ${pendingAds.length} advertisements.\n\nOnce approved, these advertisements:\n• Cannot be changed back to pending\n• Cannot be rejected\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`;
+      const confirmMessage = adId
+        ? `Update district and category for "${adsToProcess[0].heading}"?\n\nDistrict: ${approvalData.district}\nCategory: ${approvalData.category}`
+        : `Update district and category for ${adsToProcess.length} advertisements?\n\nDistrict: ${approvalData.district}\nCategory: ${approvalData.category}`;
 
       if (!confirm(confirmMessage)) {
         setActionLoading(false);
         return;
       }
 
-      const idsToApprove = pendingAds.map((ad) => ad._id);
+      let successCount = 0;
+      let failCount = 0;
 
-      // For logging
-      console.log("Approving pending ads:", idsToApprove);
-
-      // Handle single approval
-      if (idsToApprove.length === 1) {
-        const response = await fetch(
-          `/api/advertisements/${idsToApprove[0]}/status`,
-          {
+      for (const ad of adsToProcess) {
+        try {
+          const response = await fetch(`https://bc.battiads.com/api/advertisements/${ad._id}/district-category`, {
             method: "PUT",
             headers: {
               "Content-Type": "application/json",
             },
             credentials: "include",
-            body: JSON.stringify({ status: "approved" }),
-          }
-        );
+            body: JSON.stringify({
+              district: approvalData.district,
+              category: approvalData.category,
+            }),
+          });
 
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(
-            errorData.message || "Failed to approve advertisement"
-          );
-        }
+          if (response.ok) {
+            successCount++;
+            // Update local state
+            setAds((prevAds) =>
+              prevAds.map((prevAd) =>
+                prevAd._id === ad._id
+                  ? { ...prevAd, district: approvalData.district, category: approvalData.category }
+                  : prevAd
+              )
+            );
 
-        // Update the ad in the list
-        setAds((prevAds) =>
-          prevAds.map((ad) =>
-            ad._id === idsToApprove[0] ? { ...ad, status: "approved" } : ad
-          )
-        );
-
-        // Update selected ad if open
-        if (selectedAd && selectedAd._id === idsToApprove[0]) {
-          setSelectedAd({ ...selectedAd, status: "approved" });
-        }
-
-        setSuccess(
-          "Advertisement approved successfully. Status is now permanent and can only be deleted."
-        );
-      }
-      // Handle multiple approvals
-      else {
-        let successCount = 0;
-        let failCount = 0;
-
-        // Process each approval
-        for (const id of idsToApprove) {
-          try {
-            const response = await fetch(`/api/advertisements/${id}/status`, {
-              method: "PUT",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              credentials: "include",
-              body: JSON.stringify({ status: "approved" }),
-            });
-
-            if (response.ok) {
-              successCount++;
-            } else {
-              failCount++;
-              console.error(`Failed to approve ad ${id}`);
+            if (selectedAd && selectedAd._id === ad._id) {
+              setSelectedAd({
+                ...selectedAd,
+                district: approvalData.district,
+                category: approvalData.category
+              });
             }
-          } catch (error) {
+          } else {
+            const errorData = await response.json();
+            console.error(`Failed to update ad ${ad._id}:`, errorData);
             failCount++;
-            console.error(`Error approving ad ${id}:`, error);
           }
+        } catch (error) {
+          console.error(`Error updating ad ${ad._id}:`, error);
+          failCount++;
         }
-
-        // Update ads in the list for successful approvals
-        setAds((prevAds) =>
-          prevAds.map((ad) =>
-            idsToApprove.includes(ad._id) ? { ...ad, status: "approved" } : ad
-          )
-        );
-
-        // Update selected ad if applicable
-        if (selectedAd && idsToApprove.includes(selectedAd._id)) {
-          setSelectedAd({ ...selectedAd, status: "approved" });
-        }
-
-        // Show result message
-        if (successCount > 0 && failCount === 0) {
-          setSuccess(
-            `${successCount} advertisement${
-              successCount > 1 ? "s" : ""
-            } approved successfully. Status is now permanent and can only be deleted.`
-          );
-        } else if (successCount > 0 && failCount > 0) {
-          setSuccess(
-            `${successCount} advertisement${
-              successCount > 1 ? "s" : ""
-            } approved successfully. ${failCount} failed. Approved ads can now only be deleted.`
-          );
-        } else {
-          setError(
-            `Failed to approve ${failCount} advertisement${
-              failCount > 1 ? "s" : ""
-            }`
-          );
-        }
-
-        // Clear selection after batch approval
-        setSelectedAds([]);
-        setSelectAll(false);
       }
 
-      setTimeout(() => {
-        setSuccess(null);
-        setError(null);
-      }, 5000);
+      if (successCount > 0 && failCount === 0) {
+        setSuccess(
+          `${successCount} advertisement${
+            successCount > 1 ? "s" : ""
+          } updated successfully`
+        );
+      } else if (successCount > 0 && failCount > 0) {
+        setSuccess(
+          `${successCount} advertisement${
+            successCount > 1 ? "s" : ""
+          } updated successfully. ${failCount} failed.`
+        );
+      } else {
+        setError(
+          `Failed to update ${failCount} advertisement${
+            failCount > 1 ? "s" : ""
+          }`
+        );
+      }
+
+      setSelectedAds([]);
+      setSelectAll(false);
+      setShowApprovalModal(false);
+      setApprovalData({ district: "", category: "" });
+
     } catch (err) {
-      console.error("Error approving advertisement(s):", err);
-      setError(err.message || "Failed to approve advertisement(s)");
-      setTimeout(() => setError(null), 5000);
+      console.error("Error updating advertisement(s):", err);
+      setError(err.message || "Failed to update advertisement(s)");
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Open rejection modal
-  const openRejectionModal = () => {
+  const handleApprove = async (adId = null) => {
+    try {
+      setActionLoading(true);
+
+      const adsToProcess = adId
+        ? ads.filter((ad) => ad._id === adId)
+        : selectedAds;
+
+      // Include both pending and pending_payment status for approval
+      const approvableAds = adsToProcess.filter((ad) => 
+        ad.status === "pending" || ad.status === "pending_payment"
+      );
+      
+      if (approvableAds.length === 0) {
+        setError("No approvable advertisements selected. Only pending or pending_payment ads can be approved.");
+        setActionLoading(false);
+        return;
+      }
+
+      // Check if any digital ads are selected
+      const digitalAds = approvableAds.filter(ad => ad.isDigital);
+      const regularAds = approvableAds.filter(ad => !ad.isDigital);
+
+      // For regular ads, district and category are required
+      if (regularAds.length > 0 && (!approvalData.district || !approvalData.category)) {
+        setError("District and Category are required for regular advertisements");
+        setActionLoading(false);
+        return;
+      }
+
+      let successCount = 0;
+      let failCount = 0;
+
+      for (const ad of approvableAds) {
+        try {
+          // Prepare request body based on ad type
+          const requestBody = {
+            status: "approved"
+          };
+
+          // Add district and category only for regular ads
+          if (!ad.isDigital) {
+            requestBody.district = approvalData.district;
+            requestBody.category = approvalData.category;
+          }
+
+          // Use different endpoints for digital vs regular ads
+          const endpoint = ad.isDigital 
+            ? `https://bc.battiads.com/api/digitaladvertisements/${ad._id}/status`
+            : `https://bc.battiads.com/api/advertisements/${ad._id}/status`;
+
+          const response = await fetch(endpoint, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify(requestBody),
+          });
+
+          if (response.ok) {
+            successCount++;
+            
+            // Update local state
+            setAds((prevAds) =>
+              prevAds.map((prevAd) =>
+                prevAd._id === ad._id ? {
+                  ...prevAd,
+                  status: "approved",
+                  // Only update district/category for regular ads
+                  ...(!ad.isDigital && {
+                    district: approvalData.district,
+                    category: approvalData.category
+                  })
+                } : prevAd
+              )
+            );
+
+            // Update selected ad if it's currently viewed
+            if (selectedAd && selectedAd._id === ad._id) {
+              setSelectedAd({
+                ...selectedAd,
+                status: "approved",
+                // Only update district/category for regular ads
+                ...(!ad.isDigital && {
+                  district: approvalData.district,
+                  category: approvalData.category
+                })
+              });
+            }
+          } else {
+            const errorData = await response.json();
+            console.error(`Failed to approve ad ${ad._id}:`, errorData);
+            failCount++;
+          }
+        } catch (error) {
+          console.error(`Error approving ad ${ad._id}:`, error);
+          failCount++;
+        }
+      }
+
+      // Show success/error message
+      if (successCount > 0 && failCount === 0) {
+        setSuccess(
+          `${successCount} advertisement${
+            successCount > 1 ? "s" : ""
+          } approved successfully`
+        );
+      } else if (successCount > 0 && failCount > 0) {
+        setSuccess(
+          `${successCount} advertisement${
+            successCount > 1 ? "s" : ""
+          } approved successfully. ${failCount} failed.`
+        );
+      } else {
+        setError(
+          `Failed to approve ${failCount} advertisement${
+            failCount > 1 ? "s" : ""
+          }`
+        );
+      }
+
+      // Reset selections and close modal
+      setSelectedAds([]);
+      setSelectAll(false);
+      setShowApprovalModal(false);
+      setApprovalData({ district: "", category: "" });
+
+    } catch (err) {
+      console.error("Error approving advertisement:", err);
+      setError(err.message || "Failed to approve advertisement");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const openRejectionModal = (ad = null) => {
+    if (ad) {
+      setSelectedAd(ad);
+    }
     setShowRejectionModal(true);
   };
 
-  // Handle ad rejection
   const handleReject = async () => {
     if (!rejectionReason.trim()) {
       setError("Please provide a reason for rejection");
@@ -456,188 +951,233 @@ export default function AdsDirectory() {
     try {
       setActionLoading(true);
 
-      // Determine which ads to reject - prioritize bulk selection over single ad
-      const adsToProcess =
-        selectedAds.length > 0 ? selectedAds : selectedAd ? [selectedAd] : [];
-
-      // Strict validation: Only allow pending ads to be rejected
-      const pendingAds = adsToProcess.filter((ad) => ad.status === "pending");
-      const nonPendingAds = adsToProcess.filter(
-        (ad) => ad.status !== "pending"
+      const adsToProcess = selectedAds.length > 0 ? selectedAds : selectedAd ? [selectedAd] : [];
+      const rejectableAds = adsToProcess.filter((ad) => 
+        ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
       );
-
-      // Show warning for non-pending ads
-      if (nonPendingAds.length > 0) {
-        const nonPendingMessages = nonPendingAds.map(
-          (ad) => `"${ad.title}" (Status: ${ad.status})`
-        );
-        alert(
-          `Cannot reject advertisements that are not pending:\n${nonPendingMessages.join(
-            "\n"
-          )}\n\nOnly pending advertisements can be rejected.`
-        );
+      
+      if (rejectableAds.length === 0) {
+        throw new Error("No rejectable advertisements selected.");
       }
 
-      if (pendingAds.length === 0) {
-        throw new Error(
-          "No pending advertisements selected for rejection. Only pending ads can be rejected."
-        );
+      // Check payment types
+      const paidAds = rejectableAds.filter(ad => ad.paymentStatus === 'paid');
+      const bankTransferAds = paidAds.filter(ad => ad.paymentId && ad.paymentId.startsWith('PAYFT'));
+      const regularPaidAds = paidAds.filter(ad => !ad.paymentId || !ad.paymentId.startsWith('PAYFT'));
+
+      let refundMessage = "";
+      if (paidAds.length > 0) {
+        refundMessage = `\n\n💰 REFUND NOTICE:`;
+        
+        if (regularPaidAds.length > 0) {
+          refundMessage += `\n${regularPaidAds.length} regular payment(s) will be automatically refunded:`;
+          regularPaidAds.forEach(ad => {
+            refundMessage += `\n• "${ad.heading}" - LKR ${ad.amount || '50.00'}`;
+          });
+        }
+        
+        if (bankTransferAds.length > 0) {
+          refundMessage += `\n\n🚨 MANUAL REFUND REQUIRED:`;
+          refundMessage += `\n${bankTransferAds.length} bank transfer payment(s) detected. These require MANUAL refund processing:`;
+          bankTransferAds.forEach(ad => {
+            refundMessage += `\n• "${ad.heading}" - LKR ${ad.amount || '50.00'} (ID: ${ad.paymentId})`;
+          });
+          refundMessage += `\n\nPlease contact your bank to process these refunds manually.`;
+        }
       }
 
-      // Additional confirmation with strict warning
       const confirmMessage =
-        pendingAds.length === 1
-          ? `⚠️ FINAL CONFIRMATION ⚠️\n\nYou are about to reject "${pendingAds[0].title}" with reason:\n"${rejectionReason}"\n\nOnce rejected, this advertisement:\n• Cannot be changed back to pending\n• Cannot be approved\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`
-          : `⚠️ FINAL CONFIRMATION ⚠️\n\nYou are about to reject ${pendingAds.length} advertisements with reason:\n"${rejectionReason}"\n\nOnce rejected, these advertisements:\n• Cannot be changed back to pending\n• Cannot be approved\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`;
+        rejectableAds.length === 1
+          ? `⚠️ FINAL CONFIRMATION ⚠️\n\nYou are about to reject "${rejectableAds[0].heading}" with reason:\n"${rejectionReason}"${refundMessage}\n\nOnce rejected, this advertisement:\n• Cannot be changed back to pending\n• Cannot be approved\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`
+          : `⚠️ FINAL CONFIRMATION ⚠️\n\nYou are about to reject ${rejectableAds.length} advertisements with reason:\n"${rejectionReason}"${refundMessage}\n\nOnce rejected, these advertisements:\n• Cannot be changed back to pending\n• Cannot be approved\n• Can only be deleted\n\nThis action is PERMANENT. Do you want to continue?`;
 
       if (!confirm(confirmMessage)) {
         setActionLoading(false);
         return;
       }
 
-      const adsToReject = pendingAds;
+      let successCount = 0;
+      let failCount = 0;
+      let autoRefundCount = 0;
+      let manualRefundCount = 0;
 
-      // For logging
-      console.log(
-        "Rejecting ads:",
-        adsToReject.map((ad) => ad._id)
-      );
+      for (const ad of rejectableAds) {
+        try {
+          console.log(`🔄 Processing rejection for ad: ${ad._id}`, {
+            paymentStatus: ad.paymentStatus,
+            paymentId: ad.paymentId,
+            isBankTransfer: ad.paymentId && ad.paymentId.startsWith('PAYFT')
+          });
 
-      // Handle single rejection
-      if (adsToReject.length === 1) {
-        const adId = adsToReject[0]._id;
-        const response = await fetch(`/api/advertisements/${adId}/status`, {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          credentials: "include",
-          body: JSON.stringify({
+          let refundResult = null;
+          
+          // Only process refund for paid ads
+          if (ad.paymentStatus === 'paid') {
+            const isBankTransfer = ad.paymentId && ad.paymentId.startsWith('PAYFT');
+            
+            if (!isBankTransfer) {
+              // Process automatic refund for non-bank transfers
+              try {
+                console.log(`💰 Processing automatic refund for: ${ad._id}`);
+                const refundResponse = await fetch('https://bc.battiads.com/api/refund/process-refund', {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                  },
+                  credentials: 'include',
+                  body: JSON.stringify({
+                    advertisementId: ad._id,
+                    paymentId: ad.paymentId,
+                    orderId: ad.orderId,
+                    amount: ad.amount || 50.00,
+                    reason: `Advertisement rejected: ${rejectionReason}`,
+                    isDigital: ad.isDigital || false
+                  })
+                });
+
+                if (refundResponse.ok) {
+                  refundResult = await refundResponse.json();
+                  console.log('✅ Automatic refund successful:', refundResult);
+                  autoRefundCount++;
+                }
+              } catch (refundError) {
+                console.error(`❌ Automatic refund failed:`, refundError);
+              }
+            } else {
+              // Bank transfer - mark for manual refund
+              console.log(`🏦 Bank transfer detected - marking for manual refund: ${ad.paymentId}`);
+              manualRefundCount++;
+            }
+          }
+
+          // Update advertisement status
+          const endpoint = ad.isDigital 
+            ? `https://bc.battiads.com/api/digitaladvertisements/${ad._id}/status`
+            : `https://bc.battiads.com/api/advertisements/${ad._id}/status`;
+
+          const requestBody = {
             status: "rejected",
             rejectionReason: rejectionReason,
-          }),
-        });
+          };
 
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(
-            errorData.message || "Failed to reject advertisement"
-          );
-        }
+          // Set appropriate payment status based on refund type
+          if (ad.paymentStatus === 'paid') {
+            const isBankTransfer = ad.paymentId && ad.paymentId.startsWith('PAYFT');
+            if (isBankTransfer) {
+              requestBody.paymentStatus = 'refund_required_manual';
+            } else if (refundResult && refundResult.success) {
+              requestBody.paymentStatus = 'refunded';
+            }
+            // If automatic refund failed, keep as 'paid' but rejected
+          }
 
-        // Update the ad in the list
-        setAds((prevAds) =>
-          prevAds.map((ad) =>
-            ad._id === adId
-              ? { ...ad, status: "rejected", rejectionReason }
-              : ad
-          )
-        );
+          console.log(`📤 Sending rejection request:`, requestBody);
 
-        // Update selected ad if it's the one being rejected
-        if (selectedAd && selectedAd._id === adId) {
-          setSelectedAd({ ...selectedAd, status: "rejected", rejectionReason });
-        }
+          const response = await fetch(endpoint, {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            credentials: "include",
+            body: JSON.stringify(requestBody),
+          });
 
-        setSuccess(
-          "Advertisement rejected successfully. Status is now permanent and can only be deleted."
-        );
-      }
-      // Handle multiple rejections
-      else {
-        let successCount = 0;
-        let failCount = 0;
-
-        // Process each rejection
-        for (const ad of adsToReject) {
-          try {
-            const response = await fetch(
-              `/api/advertisements/${ad._id}/status`,
-              {
-                method: "PUT",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                credentials: "include",
-                body: JSON.stringify({
-                  status: "rejected",
-                  rejectionReason: rejectionReason,
-                }),
-              }
+          if (response.ok) {
+            successCount++;
+            
+            // Update local state
+            setAds((prevAds) =>
+              prevAds.map((prevAd) =>
+                prevAd._id === ad._id
+                  ? { 
+                      ...prevAd, 
+                      status: "rejected", 
+                      rejectionReason,
+                      // Update payment status accordingly
+                      ...(ad.paymentStatus === 'paid' && {
+                        paymentStatus: ad.paymentId && ad.paymentId.startsWith('PAYFT') 
+                          ? 'refund_required_manual' 
+                          : (refundResult && refundResult.success ? 'refunded' : ad.paymentStatus)
+                      })
+                    }
+                  : prevAd
+              )
             );
 
-            if (response.ok) {
-              successCount++;
-            } else {
-              failCount++;
-              console.error(`Failed to reject ad ${ad._id}`);
+            if (selectedAd && selectedAd._id === ad._id) {
+              setSelectedAd({ 
+                ...selectedAd, 
+                status: "rejected", 
+                rejectionReason,
+                ...(ad.paymentStatus === 'paid' && {
+                  paymentStatus: ad.paymentId && ad.paymentId.startsWith('PAYFT') 
+                    ? 'refund_required_manual' 
+                    : (refundResult && refundResult.success ? 'refunded' : ad.paymentStatus)
+                })
+              });
             }
-          } catch (error) {
+
+          } else {
             failCount++;
-            console.error(`Error rejecting ad ${ad._id}:`, error);
           }
-        }
-
-        // Update ads in the list for successful rejections
-        setAds((prevAds) =>
-          prevAds.map((ad) =>
-            adsToReject.some((rejectedAd) => rejectedAd._id === ad._id)
-              ? { ...ad, status: "rejected", rejectionReason }
-              : ad
-          )
-        );
-
-        // Update selected ad if applicable
-        if (selectedAd && adsToReject.some((ad) => ad._id === selectedAd._id)) {
-          setSelectedAd({ ...selectedAd, status: "rejected", rejectionReason });
-        }
-
-        // Show result message
-        if (successCount > 0 && failCount === 0) {
-          setSuccess(
-            `${successCount} advertisement${
-              successCount > 1 ? "s" : ""
-            } rejected successfully. Status is now permanent and can only be deleted.`
-          );
-        } else if (successCount > 0 && failCount > 0) {
-          setSuccess(
-            `${successCount} advertisement${
-              successCount > 1 ? "s" : ""
-            } rejected successfully. ${failCount} failed. Rejected ads can now only be deleted.`
-          );
-        } else {
-          setError(
-            `Failed to reject ${failCount} advertisement${
-              failCount > 1 ? "s" : ""
-            }`
-          );
+        } catch (error) {
+          console.error(`❌ Error rejecting ad ${ad._id}:`, error);
+          failCount++;
         }
       }
 
-      // Clear selection and close modal
+      // Show comprehensive results
+      let successMessage = "";
+      if (successCount > 0) {
+        successMessage = `${successCount} advertisement${successCount > 1 ? "s" : ""} rejected successfully.`;
+        
+        if (autoRefundCount > 0) {
+          successMessage += ` ${autoRefundCount} automatic refund${autoRefundCount > 1 ? "s" : ""} processed.`;
+        }
+        
+        if (manualRefundCount > 0) {
+          successMessage += ` ${manualRefundCount} manual refund${manualRefundCount > 1 ? "s" : ""} required for bank transfers.`;
+        }
+        
+        if (failCount > 0) {
+          successMessage += ` ${failCount} advertisement${failCount > 1 ? "s" : ""} failed.`;
+        }
+      } else {
+        setError(`Failed to reject ${failCount} advertisement${failCount > 1 ? "s" : ""}`);
+      }
+
+      if (successMessage) {
+        setSuccess(successMessage);
+        
+        // Show special alert for manual refunds
+        if (manualRefundCount > 0) {
+          setTimeout(() => {
+            alert(`🚨 MANUAL REFUND REQUIRED\n\n${manualRefundCount} bank transfer payment(s) require manual refund processing.\n\nPlease contact your bank to process these refunds:\nAmount: Rs. ${bankTransferAds.reduce((sum, ad) => sum + (ad.amount || 50), 0)}\n\nPayment IDs:\n${bankTransferAds.map(ad => `• ${ad.paymentId}`).join('\n')}`);
+          }, 1000);
+        }
+      }
+
+      // Reset selections
       setSelectedAds([]);
       setSelectAll(false);
       setShowRejectionModal(false);
       setRejectionReason("");
-      setTimeout(() => {
-        setSuccess(null);
-        setError(null);
-      }, 5000);
+
     } catch (err) {
-      console.error("Error rejecting advertisement(s):", err);
+      console.error("❌ Error rejecting advertisement(s):", err);
       setError(err.message || "Failed to reject advertisement(s)");
-      setTimeout(() => setError(null), 5000);
     } finally {
       setActionLoading(false);
     }
   };
 
-  // Get status badge color with visual indicators for finality
   const getStatusColor = (status) => {
     switch (status) {
       case "approved":
         return "bg-[#1c4934] text-[#10ec67]";
       case "pending":
+        return "bg-[#3b3616] text-[#E7D128]";
+      case "pending_payment":
         return "bg-[#3b3616] text-[#E7D128]";
       case "rejected":
         return "bg-[#67444a] text-[#EF4444]";
@@ -646,27 +1186,59 @@ export default function AdsDirectory() {
     }
   };
 
-  // Get status icon
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "approved":
-        return <FiCheckCircle className="w-4 h-4" />;
+  const getPaymentStatusColor = (paymentStatus) => {
+    switch (paymentStatus) {
+      case "paid":
+        return "bg-[#1c4934] text-[#10ec67]";
       case "pending":
-        return <FiClock className="w-4 h-4" />;
-      case "rejected":
-        return <FiXCircle className="w-4 h-4" />;
+        return "bg-[#3b3616] text-[#E7D128]";
+      case "failed":
+        return "bg-[#67444a] text-[#EF4444]";
+      case "cancelled":
+        return "bg-[#67444a] text-[#EF4444]";
+      case "refunded":
+        return "bg-[#1e3a5c] text-[#60a5fa]";
+      case "refund_required_manual":
+        return "bg-[#7c2d12] text-[#fdba74]";
+      case "charged_back":
+        return "bg-[#5b21b6] text-[#a78bfa]";
       default:
-        return null;
+        return "bg-gray-500 text-white";
     }
   };
 
-  // Format date
+  const getPaymentStatusText = (paymentStatus) => {
+    switch (paymentStatus) {
+      case "paid":
+        return "Paid";
+      case "pending":
+        return "Pending";
+      case "failed":
+        return "Failed";
+      case "cancelled":
+        return "Cancelled";
+      case "refunded":
+        return "Refunded";
+      case "refund_required_manual":
+        return "Manual Refund Required";
+      case "charged_back":
+        return "Charged Back";
+      default:
+        return "Not Paid";
+    }
+  };
+
+  const getPublishStatusColor = (isPublished) => {
+    return isPublished 
+      ? "bg-[#1c4934] text-[#10ec67]" 
+      : "bg-[#3b3616] text-[#E7D128]";
+  };
+
   const formatDate = (dateString) => {
     const options = { year: "numeric", month: "short", day: "numeric" };
     return new Date(dateString).toLocaleDateString(undefined, options);
   };
 
-  // Handle sorting
   const handleSort = (field) => {
     setSorting((prev) => ({
       field,
@@ -675,31 +1247,61 @@ export default function AdsDirectory() {
     }));
   };
 
-  // Sort and paginate ads
-  const sortedAds = [...filteredAds].sort((a, b) => {
-    const fieldA = a[sorting.field];
-    const fieldB = b[sorting.field];
+ const sortedAds = [...filteredAds].sort((a, b) => {
+  let fieldA, fieldB;
 
-    if (typeof fieldA === "string") {
-      return sorting.direction === "asc"
-        ? fieldA.localeCompare(fieldB)
-        : fieldB.localeCompare(fieldA);
-    }
+  // Handle different field types
+  if (sorting.field === "adType") {
+    // Determine ad type based on multiple possible fields
+    fieldA = a.adType === 'digital' || a.isDigital ? 'digital' : 'regular';
+    fieldB = b.adType === 'digital' || b.isDigital ? 'digital' : 'regular';
+  } else if (sorting.field === "isPublished") {
+    fieldA = a.isPublished;
+    fieldB = b.isPublished;
+  } else {
+    fieldA = a[sorting.field];
+    fieldB = b[sorting.field];
+  }
 
-    return sorting.direction === "asc" ? fieldA - fieldB : fieldB - fieldA;
-  });
+  // Handle undefined/null values
+  if (fieldA == null) fieldA = '';
+  if (fieldB == null) fieldB = '';
 
-  // Get current items for pagination
+  if (typeof fieldA === "string") {
+    return sorting.direction === "asc"
+      ? fieldA.localeCompare(fieldB)
+      : fieldB.localeCompare(fieldA);
+  }
+
+  // For dates
+  if (sorting.field === "postingDate") {
+    const dateA = new Date(fieldA).getTime();
+    const dateB = new Date(fieldB).getTime();
+    return sorting.direction === "asc" ? dateA - dateB : dateB - dateA;
+  }
+
+  // For boolean fields (isPublished)
+  if (typeof fieldA === "boolean") {
+    return sorting.direction === "asc" 
+      ? (fieldA === fieldB ? 0 : fieldA ? 1 : -1)
+      : (fieldA === fieldB ? 0 : fieldA ? -1 : 1);
+  }
+
+  // For IDs and other fields
+  return sorting.direction === "asc" ? fieldA - fieldB : fieldB - fieldA;
+});
+
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentItems = sortedAds.slice(indexOfFirstItem, indexOfLastItem);
   const totalPages = Math.ceil(sortedAds.length / itemsPerPage);
 
-  // Update selectAll state based on selectedAds
   useEffect(() => {
-    const selectableAds = currentItems.filter((ad) => ad.status === "pending");
+    const selectableAds = currentItems.filter((ad) => 
+      ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+    );
     const selectedSelectableAds = selectedAds.filter(
-      (ad) => ad.status === "pending"
+      (ad) => ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
     );
 
     if (selectedSelectableAds.length === 0) {
@@ -714,12 +1316,10 @@ export default function AdsDirectory() {
     }
   }, [selectedAds, currentItems]);
 
-  // Change page
   const paginate = (pageNumber) => setCurrentPage(pageNumber);
 
-  // Handle delete ad
   const openDeleteConfirm = (ad, e) => {
-    e.stopPropagation();
+    if (e) e.stopPropagation();
     setAdToDelete(ad);
     setDeleteConfirmModal(true);
   };
@@ -729,7 +1329,12 @@ export default function AdsDirectory() {
 
     try {
       setActionLoading(true);
-      const response = await fetch(`/api/advertisements/${adToDelete._id}`, {
+      
+      const endpoint = adToDelete.isDigital 
+        ? `https://bc.battiads.com/api/digitaladvertisements/${adToDelete._id}`
+        : `https://bc.battiads.com/api/advertisements/${adToDelete._id}`;
+
+      const response = await fetch(endpoint, {
         method: "DELETE",
         credentials: "include",
       });
@@ -739,104 +1344,189 @@ export default function AdsDirectory() {
         throw new Error(errorData.message || "Failed to delete advertisement");
       }
 
-      // Update ads list by removing the deleted ad
       setAds((prevAds) => prevAds.filter((ad) => ad._id !== adToDelete._id));
+      setSelectedAds((prev) => prev.filter((ad) => ad._id !== adToDelete._id));
       setSuccess("Advertisement deleted successfully");
       setDeleteConfirmModal(false);
       setAdToDelete(null);
 
-      // Close the detail view if the deleted ad was selected
       if (selectedAd && selectedAd._id === adToDelete._id) {
         closeDetailView();
       }
     } catch (err) {
-      console.error("Error deleting advertisement:", err);
+      console.error("❌ Error deleting advertisement:", err);
       setError(err.message || "Failed to delete advertisement");
     } finally {
       setActionLoading(false);
     }
   };
 
+  const getApprovableAdsCount = () => {
+    return selectedAds.filter(ad => 
+      ad.status === "pending" || ad.status === "pending_payment"
+    ).length;
+  };
+
+  const getEditableAdsCount = () => {
+    return selectedAds.filter(ad => ad.status === "approved").length;
+  };
+
+  const getPublishableAdsCount = () => {
+    return selectedAds.filter(ad => ad.status === "approved").length;
+  };
+
+  // Sort arrow component
+  const SortArrow = ({ field }) => {
+    if (sorting.field !== field) {
+      return <span className="text-gray-400">↕</span>;
+    }
+    return <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>;
+  };
+
+  // Navigate back to user management
+  const navigateToUserManagement = () => {
+    navigate('/app/user-management');
+  };
+
   return (
-    <div className="space-y-6 text-gray-200 h-full">
-      {/* Header */}
+    <div className="space-y-6 text-gray-200 h-full ml-4 mr-4 mt-4">
       <div className="mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Ads Detailed Page</h1>
-          <p className="text-gray-400 text-sm mt-1">
-            Monitor key metrics, optimize workflows, and drive business growth
-          </p>
-        </div>
-      </div>
-
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        {/* Total Ads */}
-        <div className="bg-[#172125] p-5 rounded-lg border border-[#01B0FD4D]/35 grid grid-cols-2 gap-4">
-          <div className="flex flex-col">
-            <h3 className="font-medium">Total ads</h3>
-            <h2 className="text-3xl font-bold">{ads.length}</h2>
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="h-10 w-10 rounded-full bg-[#1c242f] flex items-center justify-center">
-              <FaUserGroup className="text-[#00b0fc] text-xl" />
-            </div>
-          </div>
-        </div>
-
-        {/* Pending Ads */}
-        <div className="bg-[#1C1B17] p-5 rounded-lg border border-[#FFB8004D]/30 grid grid-cols-2 gap-4">
-          <div className="flex flex-col">
-            <h3 className="font-medium">Pending ads</h3>
-            <h2 className="text-3xl font-bold">
-              {ads.filter((ad) => ad.status === "pending").length}
-            </h2>
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="h-10 w-10 rounded-full bg-[#29311c] flex items-center justify-center">
-              <CgSandClock className="text-xl text-[#e7d028]" />
-            </div>
-          </div>
-        </div>
-
-        {/* Approved Ads */}
-        <div className="bg-[#121C1C] p-5 rounded-lg border border-[#04B4624D]/30 grid grid-cols-2 gap-4">
-          <div className="flex flex-col">
-            <h3 className="font-medium">Approved Ads</h3>
-            <h2 className="text-3xl font-bold">
-              {ads.filter((ad) => ad.status === "approved").length}
-            </h2>
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="h-10 w-10 rounded-full bg-[#1d301c] flex items-center justify-center">
-              <FaCircleCheck className="text-xl text-[#05b363] " />
-            </div>
-          </div>
-        </div>
-
-        {/* Rejected Ads */}
-        <div className="bg-[#1C1312] p-5 rounded-lg border border-[#FF00004D]/30 grid grid-cols-2 gap-4">
-          <div className="flex flex-col">
-            <h3 className="font-medium">Rejected Ads</h3>
-            <h2 className="text-3xl font-bold">
-              {ads.filter((ad) => ad.status === "rejected").length}
-            </h2>
-          </div>
-          <div className="flex items-center justify-center">
-            <div className="h-10 w-10 rounded-full bg-[#301f1d] flex items-center justify-center">
-              <FaCircleXmark className="text-xl text-[#fe0003]" />
-            </div>
+        <div className="flex items-center justify-between">
+          <div>
+            
+            <h1 className="text-2xl font-bold text-white">Ads Detailed Page</h1>
+            <p className="text-gray-400 text-sm mt-1">
+              Monitor key metrics, optimize workflows, and drive business growth
+            </p>
           </div>
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Active Filters Display */}
+      {(filters.userId || filters.username || filters.status !== "all") && (
+        <div className="bg-[#1a1b20] p-4 rounded-lg border border-gray-700">
+          <div className="flex items-center justify-between">
+            <h3 className="text-white font-medium">Active Filters</h3>
+            <button
+              onClick={clearAllFilters}
+              className="text-sm text-[#fde720] hover:text-yellow-300 transition-colors"
+            >
+              Clear All
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            {filters.userId && (
+              <div className="flex items-center gap-2 bg-[#2a2b30] px-3 py-1 rounded-full">
+                <span className="text-white text-sm">User ID: {filters.userId.substring(0, 8)}...</span>
+                <button
+                  onClick={clearUserIdFilter}
+                  className="text-gray-400 hover:text-white"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            {filters.username && !filters.userId && (
+              <div className="flex items-center gap-2 bg-[#2a2b30] px-3 py-1 rounded-full">
+                <span className="text-white text-sm">User: {filters.username}</span>
+                <button
+                  onClick={clearUsernameFilter}
+                  className="text-gray-400 hover:text-white"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            {filters.status !== "all" && (
+              <div className="flex items-center gap-2 bg-[#2a2b30] px-3 py-1 rounded-full">
+                <span className="text-white text-sm">Status: {filters.status}</span>
+                <button
+                  onClick={clearStatusFilter}
+                  className="text-gray-400 hover:text-white"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+<div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
+  <div className="bg-[#172125] p-5 rounded-lg border border-[#01B0FD4D]/35 grid grid-cols-2 gap-4">
+    <div className="flex flex-col">
+      <h3 className="font-medium">Total ads</h3>
+      <h2 className="text-3xl font-bold">{ads.length}</h2>
+    </div>
+    <div className="flex items-center justify-center">
+      <div className="h-10 w-10 rounded-full bg-[#1c242f] flex items-center justify-center">
+        <Users className="text-[#00b0fc] text-xl" />
+      </div>
+    </div>
+  </div>
+
+  <div className="bg-[#2a1f17] p-5 rounded-lg border border-[#FF6B004D]/30 grid grid-cols-2 gap-4">
+    <div className="flex flex-col">
+      <h3 className="font-medium">Pending Payment</h3>
+      <h2 className="text-3xl font-bold">
+        {ads.filter((ad) => ad.status === "pending_payment").length}
+      </h2>
+    </div>
+    <div className="flex items-center justify-center">
+      <div className="h-10 w-10 rounded-full bg-[#332211] flex items-center justify-center">
+        <Clock className="text-xl text-[#ff8c00]" />
+      </div>
+    </div>
+  </div>
+
+  <div className="bg-[#1C1B17] p-5 rounded-lg border border-[#FFB8004D]/30 grid grid-cols-2 gap-4">
+    <div className="flex flex-col">
+      <h3 className="font-medium">Pending Review</h3>
+      <h2 className="text-3xl font-bold">
+        {ads.filter((ad) => ad.status === "pending").length}
+      </h2>
+    </div>
+    <div className="flex items-center justify-center">
+      <div className="h-10 w-10 rounded-full bg-[#29311c] flex items-center justify-center">
+        <Clock className="text-xl text-[#e7d028]" />
+      </div>
+    </div>
+  </div>
+
+  <div className="bg-[#121C1C] p-5 rounded-lg border border-[#04B4624D]/30 grid grid-cols-2 gap-4">
+    <div className="flex flex-col">
+      <h3 className="font-medium">Approved Ads</h3>
+      <h2 className="text-3xl font-bold">
+        {ads.filter((ad) => ad.status === "approved").length}
+      </h2>
+    </div>
+    <div className="flex items-center justify-center">
+      <div className="h-10 w-10 rounded-full bg-[#1d301c] flex items-center justify-center">
+        <CheckCircle className="text-xl text-[#05b363]" />
+      </div>
+    </div>
+  </div>
+
+  <div className="bg-[#1C1312] p-5 rounded-lg border border-[#FF00004D]/30 grid grid-cols-2 gap-4">
+    <div className="flex flex-col">
+      <h3 className="font-medium">Published Ads</h3>
+      <h2 className="text-3xl font-bold">
+        {ads.filter((ad) => ad.isPublished).length}
+      </h2>
+    </div>
+    <div className="flex items-center justify-center">
+      <div className="h-10 w-10 rounded-full bg-[#1d301c] flex items-center justify-center">
+        <Globe className="text-xl text-[#05b363]" />
+      </div>
+    </div>
+  </div>
+</div>
+
       {showFilters && (
         <div
           className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 rounded-lg border border-gray-700"
           style={{ backgroundColor: "#1a1b20" }}
         >
-          {/* Status Filter */}
           <div>
             <label className="block text-sm font-medium text-gray-400 mb-2">
               Status
@@ -850,11 +1540,11 @@ export default function AdsDirectory() {
               <option value="all">All Statuses</option>
               <option value="approved">Approved</option>
               <option value="pending">Pending</option>
+              <option value="pending_payment">Pending Payment</option>
               <option value="rejected">Rejected</option>
             </select>
           </div>
 
-          {/* Category Filter */}
           <div>
             <label className="block text-sm font-medium text-gray-400 mb-2">
               Category
@@ -874,7 +1564,6 @@ export default function AdsDirectory() {
             </select>
           </div>
 
-          {/* District Filter */}
           <div>
             <label className="block text-sm font-medium text-gray-400 mb-2">
               District
@@ -896,39 +1585,48 @@ export default function AdsDirectory() {
         </div>
       )}
 
-      {/* Loading State */}
       {loading && (
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#fde720]"></div>
         </div>
       )}
 
-      {/* Error State */}
       {error && !loading && (
         <div className="bg-red-500 text-white p-4 rounded-lg mb-4">{error}</div>
       )}
 
-      {/* Success State */}
       {success && !loading && (
         <div className="bg-green-500 text-white p-4 rounded-lg mb-4">
           {success}
         </div>
       )}
 
-      {/* Page Title */}
       <div className="mb-4">
         <h1 className="text-2xl font-bold text-white">All Ads</h1>
+        {filters.userId && (
+          <p className="text-gray-400 text-sm mt-1">
+            Showing ads for user ID: <span className="text-[#fde720]">{filters.userId.substring(0, 8)}...</span>
+            {filters.status !== "all" && (
+              <> with status: <span className="text-[#fde720]">{filters.status}</span></>
+            )}
+          </p>
+        )}
+        {filters.username && !filters.userId && (
+          <p className="text-gray-400 text-sm mt-1">
+            Showing ads for user: <span className="text-[#fde720]">{filters.username}</span>
+            {filters.status !== "all" && (
+              <> with status: <span className="text-[#fde720]">{filters.status}</span></>
+            )}
+          </p>
+        )}
       </div>
 
-      {/* Header Actions - Single Row Layout */}
       <div className="py-4 mb-6">
         <div className="flex items-center justify-between gap-4">
-          {/* Left Side - Search and Filters */}
           <div className="flex items-center gap-4 flex-1">
-            {/* Search Bar */}
             <div className="flex-1 max-w-md">
               <div className="relative">
-                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
                 <input
                   value={filters.search}
                   onChange={(e) => handleFilterChange("search", e.target.value)}
@@ -938,13 +1636,12 @@ export default function AdsDirectory() {
                 />
               </div>
             </div>
-            {/* Filter Dropdowns */}
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setShowFilters(!showFilters)}
                 className="px-4 py-2 rounded-lg flex items-center gap-2 bg-[#1F2027] text-[#f2d313] font-medium hover:bg-[#f2d313] hover:text-[#241f2c] transition-colors"
               >
-                <FiFilter size={16} />
+                <Filter size={16} />
                 <span>Filter</span>
               </button>
 
@@ -956,113 +1653,153 @@ export default function AdsDirectory() {
                 <option value="all">Status ▾</option>
                 <option value="approved">Approved</option>
                 <option value="pending">Pending</option>
+                <option value="pending_payment">Pending Payment</option>
                 <option value="rejected">Rejected</option>
               </select>
             </div>
           </div>
 
-          {/* Right Side - Action Buttons */}
           <div className="flex items-center gap-2">
-            <button className="px-4 py-2 rounded-lg bg-[#1F2027] text-[#f2d313] font-medium flex items-center gap-2 hover:bg-gray-600 transition-colors">
-              <span>Export as ▾</span>
-            </button>
-
+            {/* Publish/Unpublish Button */}
             <button
               onClick={() => {
-                if (selectedAds.length === 0) {
-                  setError(
-                    "Please select at least one advertisement to approve"
-                  );
+                const publishableCount = getPublishableAdsCount();
+                if (publishableCount === 0) {
+                  setError("Please select at least one approved advertisement to publish/unpublish");
                   setTimeout(() => setError(null), 3000);
                   return;
                 }
-                const pendingAds = selectedAds.filter(
-                  (ad) => ad.status === "pending"
-                );
-                if (pendingAds.length === 0) {
-                  setError(
-                    "No pending advertisements selected. Only pending ads can be approved."
+                
+                // Check if all selected ads are already published
+                const allPublished = selectedAds.every(ad => ad.isPublished);
+                const allUnpublished = selectedAds.every(ad => !ad.isPublished);
+                
+                let targetState = true; // Default to publish
+                
+                if (allPublished) {
+                  // If all are published, ask to unpublish
+                  targetState = false;
+                } else if (allUnpublished) {
+                  // If all are unpublished, ask to publish
+                  targetState = true;
+                } else {
+                  // Mixed selection - ask user what they want to do
+                  const publishCount = selectedAds.filter(ad => !ad.isPublished).length;
+                  const unpublishCount = selectedAds.filter(ad => ad.isPublished).length;
+                  
+                  const userChoice = confirm(
+                    `Selected ads have mixed publish states:\n\n` +
+                    `${publishCount} ads are unpublished\n` +
+                    `${unpublishCount} ads are published\n\n` +
+                    `Click OK to PUBLISH all, Cancel to UNPUBLISH all.`
                   );
-                  setTimeout(() => setError(null), 3000);
-                  return;
+                  
+                  targetState = userChoice;
                 }
-                // Call handleApprove without adId to trigger batch approval
-                handleApprove();
+                
+                handleTogglePublish(null, targetState);
               }}
-              className="px-4 py-2 rounded-lg bg-[#0D7C3A] text-white font-medium flex items-center gap-2 hover:bg-green-700 disabled:opacity-50 transition-colors"
+              className="px-4 py-2 rounded-lg bg-purple-600 text-white font-medium flex items-center gap-2 hover:bg-purple-700 disabled:opacity-50 transition-colors"
               disabled={
-                actionLoading ||
-                selectedAds.length === 0 ||
-                selectedAds.filter((ad) => ad.status === "pending").length === 0
-              }
-              title={
-                selectedAds.length > 0 &&
-                selectedAds.filter((ad) => ad.status === "pending").length === 0
-                  ? "Only pending advertisements can be approved"
-                  : "Approve selected pending advertisements (permanent action)"
+                actionLoading || getPublishableAdsCount() === 0
               }
             >
-                <FaCircleCheck size={14} />
-
+              <Globe size={14} />
               <span>
-                Approve{" "}
-                {selectedAds.length > 0
-                  ? `(${
-                      selectedAds.filter((ad) => ad.status === "pending").length
-                    })`
+                {selectedAds.length > 0 && selectedAds.every(ad => ad.isPublished) 
+                  ? "Unpublish" 
+                  : "Publish"
+                }{" "}
+                {getPublishableAdsCount() > 0
+                  ? `(${getPublishableAdsCount()})`
                   : ""}
               </span>
             </button>
 
             <button
               onClick={() => {
-                if (selectedAds.length === 0) {
+                const approvableCount = getApprovableAdsCount();
+                if (approvableCount === 0) {
+                  setError(
+                    "Please select at least one pending or pending_payment advertisement to approve"
+                  );
+                  setTimeout(() => setError(null), 3000);
+                  return;
+                }
+                openApprovalModal();
+              }}
+              className="px-4 py-2 rounded-lg bg-[#0D7C3A] text-white font-medium flex items-center gap-2 hover:bg-green-700 disabled:opacity-50 transition-colors"
+              disabled={
+                actionLoading || getApprovableAdsCount() === 0
+              }
+            >
+              <CheckCircle size={14} />
+              <span>
+                Approve{" "}
+                {getApprovableAdsCount() > 0
+                  ? `(${getApprovableAdsCount()})`
+                  : ""}
+              </span>
+            </button>
+
+            <button
+              onClick={() => {
+                const rejectableCount = getApprovableAdsCount() + getEditableAdsCount();
+                if (rejectableCount === 0) {
                   setError(
                     "Please select at least one advertisement to reject"
                   );
                   setTimeout(() => setError(null), 3000);
                   return;
                 }
-                const pendingAds = selectedAds.filter(
-                  (ad) => ad.status === "pending"
-                );
-                if (pendingAds.length === 0) {
+                openRejectionModal();
+              }}
+              className="px-4 py-2 rounded-lg bg-red-600 text-white font-medium flex items-center gap-2 hover:bg-red-700 disabled:opacity-50 transition-colors"
+              disabled={
+                actionLoading || (getApprovableAdsCount() === 0 && getEditableAdsCount() === 0)
+              }
+            >
+              <XCircle size={14} />
+              <span>
+                Reject{" "}
+                {(getApprovableAdsCount() > 0 || getEditableAdsCount() > 0)
+                  ? `(${getApprovableAdsCount() + getEditableAdsCount()})`
+                  : ""}
+              </span>
+            </button>
+
+            <button
+              onClick={() => {
+                const editableCount = selectedAds.filter(ad => 
+                  ad.status !== "rejected"
+                ).length;
+                
+                if (editableCount === 0) {
                   setError(
-                    "No pending advertisements selected. Only pending ads can be rejected."
+                    "Please select at least one advertisement to update (rejected ads cannot be updated)"
                   );
                   setTimeout(() => setError(null), 3000);
                   return;
                 }
-                setShowRejectionModal(true);
+                openApprovalModal();
               }}
-              className="px-4 py-2 rounded-lg bg-red-600 text-white font-medium flex items-center gap-2 hover:bg-red-700 disabled:opacity-50 transition-colors"
+              className="px-4 py-2 rounded-lg bg-blue-600 text-white font-medium flex items-center gap-2 hover:bg-blue-700 disabled:opacity-50 transition-colors"
               disabled={
-                actionLoading ||
-                selectedAds.length === 0 ||
-                selectedAds.filter((ad) => ad.status === "pending").length === 0
-              }
-              title={
-                selectedAds.length > 0 &&
-                selectedAds.filter((ad) => ad.status === "pending").length === 0
-                  ? "Only pending advertisements can be rejected"
-                  : "Reject selected pending advertisements (permanent action)"
+                actionLoading || selectedAds.filter(ad => ad.status !== "rejected").length === 0
               }
             >
-                <FaCircleXmark size={14} />
-
+              <Edit size={14} />
               <span>
-                Reject{" "}
-                {selectedAds.length > 0
-                  ? `(${
-                      selectedAds.filter((ad) => ad.status === "pending").length
-                    })`
+                Update District/Category{" "}
+                {selectedAds.filter(ad => ad.status !== "rejected").length > 0
+                  ? `(${selectedAds.filter(ad => ad.status !== "rejected").length})`
                   : ""}
               </span>
             </button>
           </div>
         </div>
       </div>
-      {/* Advertisement Table */}
+
       {!loading && !error && (
         <>
           <div
@@ -1078,18 +1815,19 @@ export default function AdsDirectory() {
                         type="checkbox"
                         className="rounded bg-gray-800 border-gray-600"
                         checked={selectAll}
-                        title="Select all pending ads (approved/rejected ads cannot be selected)"
                         onChange={() => {
                           const selectableAds = currentItems.filter(
-                            (ad) => ad.status === "pending"
+                            (ad) => ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
                           );
                           if (selectAll) {
-                            // Deselect all selectable ads
                             setSelectedAds((prev) =>
-                              prev.filter((ad) => ad.status !== "pending")
+                              prev.filter((ad) => 
+                                ad.status !== "pending" && 
+                                ad.status !== "pending_payment" && 
+                                ad.status !== "approved"
+                              )
                             );
                           } else {
-                            // Select all selectable ads (only pending ones)
                             const newSelections = selectableAds.filter(
                               (ad) =>
                                 !selectedAds.some(
@@ -1105,26 +1843,14 @@ export default function AdsDirectory() {
                         }}
                       />
                     </th>
-                    <th
-                      className="px-4 py-3 cursor-pointer hover:text-[#fde720]"
-                      onClick={() => handleSort("_id")}
-                    >
+                    <th className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        Ad ID{" "}
-                        {sorting.field === "_id" && (
-                          <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>
-                        )}
+                        Ad ID
                       </div>
                     </th>
-                    <th
-                      className="px-4 py-3 cursor-pointer hover:text-[#fde720]"
-                      onClick={() => handleSort("heading")}
-                    >
+                    <th className="px-4 py-3">
                       <div className="flex items-center gap-1">
-                        Heading ▾
-                        {sorting.field === "heading" && (
-                          <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>
-                        )}
+                        Heading
                       </div>
                     </th>
                     <th
@@ -1132,10 +1858,7 @@ export default function AdsDirectory() {
                       onClick={() => handleSort("username")}
                     >
                       <div className="flex items-center gap-1">
-                        User{" "}
-                        {sorting.field === "username" && (
-                          <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>
-                        )}
+                        User <SortArrow field="username" />
                       </div>
                     </th>
                     <th className="px-4 py-3">Contact</th>
@@ -1144,10 +1867,7 @@ export default function AdsDirectory() {
                       onClick={() => handleSort("postingDate")}
                     >
                       <div className="flex items-center gap-1">
-                        Date{" "}
-                        {sorting.field === "postingDate" && (
-                          <span>{sorting.direction === "asc" ? "▴" : "▾"}</span>
-                        )}
+                        Date <SortArrow field="postingDate" />
                       </div>
                     </th>
                     <th
@@ -1155,10 +1875,7 @@ export default function AdsDirectory() {
                       onClick={() => handleSort("adType")}
                     >
                       <div className="flex items-center gap-1">
-                        Type{" "}
-                        {sorting.field === "adType" && (
-                          <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>
-                        )}
+                        Type <SortArrow field="adType" />
                       </div>
                     </th>
                     <th
@@ -1166,10 +1883,20 @@ export default function AdsDirectory() {
                       onClick={() => handleSort("status")}
                     >
                       <div className="flex items-center gap-1">
-                        Status{" "}
-                        {sorting.field === "status" && (
-                          <span>{sorting.direction === "asc" ? "↑" : "↓"}</span>
-                        )}
+                        Status <SortArrow field="status" />
+                      </div>
+                    </th>
+                    <th className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        Payment Status
+                      </div>
+                    </th>
+                    <th
+                      className="px-4 py-3 cursor-pointer hover:text-[#fde720]"
+                      onClick={() => handleSort("isPublished")}
+                    >
+                      <div className="flex items-center gap-1">
+                        Published <SortArrow field="isPublished" />
                       </div>
                     </th>
                     <th className="px-4 py-3 text-right">Actions</th>
@@ -1189,7 +1916,6 @@ export default function AdsDirectory() {
                           <input
                             type="checkbox"
                             className={`rounded bg-gray-800 border-gray-600 ${
-                              ad.status === "approved" ||
                               ad.status === "rejected"
                                 ? "opacity-50 cursor-not-allowed"
                                 : ""
@@ -1197,16 +1923,7 @@ export default function AdsDirectory() {
                             checked={selectedAds.some(
                               (selectedAd) => selectedAd._id === ad._id
                             )}
-                            disabled={
-                              ad.status === "approved" ||
-                              ad.status === "rejected"
-                            }
-                            title={
-                              ad.status === "approved" ||
-                              ad.status === "rejected"
-                                ? `Cannot select ${ad.status} ads`
-                                : ""
-                            }
+                            disabled={ad.status === "rejected"}
                             onChange={(e) => {
                               e.stopPropagation();
                               if (e.target.checked) {
@@ -1228,11 +1945,7 @@ export default function AdsDirectory() {
                         <div className="w-10 h-10 flex-shrink-0 overflow-hidden rounded">
                           {ad.images && ad.images.length > 0 ? (
                             <img
-                              src={
-                                ad.images[0].startsWith("/uploads")
-                                  ? ad.images[0]
-                                  : `/uploads/${ad.images[0]}`
-                              }
+                              src={getImageUrl(ad.images[0])}
                               alt={ad.heading}
                               onError={(e) => {
                                 e.target.onerror = null;
@@ -1242,7 +1955,7 @@ export default function AdsDirectory() {
                             />
                           ) : (
                             <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400">
-                              <FiTag />
+                              <Tag size={18} />
                             </div>
                           )}
                         </div>
@@ -1255,7 +1968,7 @@ export default function AdsDirectory() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="px-2 py-1 rounded text-xs font-medium">
-                          {ad.adType === "digital" ? "Digital" : "Regular"}
+                          {ad.adType === "digital" || ad.isDigital ? "Digital" : "Regular"}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -1263,16 +1976,28 @@ export default function AdsDirectory() {
                           className={`px-2 py-1 text-xs font-medium rounded-full flex items-center gap-1 max-w-fit ${getStatusColor(
                             ad.status
                           )}`}
-                          title={
-                            ad.status === "approved"
-                              ? "Status: APPROVED - This ad can only be deleted (no status changes allowed)"
-                              : ad.status === "rejected"
-                              ? "Status: REJECTED - This ad can only be deleted (no status changes allowed)"
-                              : "Status: PENDING - Can be approved or rejected"
-                          }
                         >
-                          {ad.status.charAt(0).toUpperCase() +
-                            ad.status.slice(1)}
+                          {ad.status === "pending_payment" 
+                            ? "Pending Payment" 
+                            : ad.status.charAt(0).toUpperCase() + ad.status.slice(1)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2 py-1 text-xs font-medium rounded-full flex items-center gap-1 max-w-fit ${getPaymentStatusColor(
+                            ad.paymentStatus
+                          )}`}
+                        >
+                          {getPaymentStatusText(ad.paymentStatus)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2 py-1 text-xs font-medium rounded-full flex items-center gap-1 max-w-fit ${getPublishStatusColor(
+                            ad.isPublished
+                          )}`}
+                        >
+                          {ad.isPublished ? "Published" : "Unpublished"}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -1284,15 +2009,14 @@ export default function AdsDirectory() {
                                 openActionMenuId === ad._id ? null : ad._id
                               );
                             }}
-                            className="p-1.5 bg-gray-800 text-gray-300 rounded-full hover:bg-gray-700"
+                            className="p-1.5 bg-gray-800 text-gray-300 rounded-full hover:bg-gray-700 transition-colors"
                           >
-                            <FiMoreHorizontal size={16} />
+                            <MoreHorizontal size={16} />
                           </button>
 
-                          {/* Dropdown Menu */}
                           {openActionMenuId === ad._id && (
                             <div
-                              className="absolute right-0 mt-2 w-48 py-2 bg-black rounded-lg shadow-lg z-10 "
+                              className="absolute right-0 mt-2 w-48 py-2 bg-gray-900 rounded-lg shadow-xl z-50 border border-gray-600"
                               ref={actionMenuRef}
                             >
                               <button
@@ -1301,75 +2025,42 @@ export default function AdsDirectory() {
                                   handleAdSelect(ad);
                                   setOpenActionMenuId(null);
                                 }}
-                                className="w-full text-left px-4 py-2 hover:bg-gray-700 flex items-center gap-2 text-gray-200"
+                                className="w-full text-left px-4 py-2 hover:bg-gray-800 flex items-center gap-3 text-gray-200 transition-colors"
                               >
-                                <FiEye size={16} className="text-[#FAD007]" />
+                                <Eye size={16} className="text-blue-400 flex-shrink-0" />
                                 <span>View</span>
                               </button>
 
-                              {ad.status === "pending" && (
+                              {ad.status === "approved" && (
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    handleApprove(ad._id);
+                                    handleTogglePublish(ad._id);
                                     setOpenActionMenuId(null);
                                   }}
-                                  disabled={actionLoading}
-                                  className={`w-full text-left px-4 py-2 hover:bg-gray-700 flex items-center gap-2 text-gray-200 ${
-                                    actionLoading
-                                      ? "opacity-50 cursor-not-allowed"
-                                      : ""
-                                  }`}
+                                  className="w-full text-left px-4 py-2 hover:bg-gray-800 flex items-center gap-3 text-gray-200 transition-colors"
                                 >
-                                  <FiCheckCircle
-                                    size={16}
-                                    className="text-[#FAD007]"
-                                  />
-                                  <span>Approve</span>
-                                </button>
-                              )}
-
-                              {ad.status === "pending" && (
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedAd(ad);
-                                    openRejectionModal();
-                                    setOpenActionMenuId(null);
-                                  }}
-                                  disabled={actionLoading}
-                                  className={`w-full text-left px-4 py-2 hover:bg-gray-700 flex items-center gap-2 text-gray-200 ${
-                                    actionLoading
-                                      ? "opacity-50 cursor-not-allowed"
-                                      : ""
-                                  }`}
-                                >
-                                  <FiXCircle
-                                    size={16}
-                                    className="text-[#FAD007]"
-                                  />
-                                  <span>Reject</span>
+                                  {ad.isPublished ? (
+                                    <EyeOff size={16} className="text-yellow-400 flex-shrink-0" />
+                                  ) : (
+                                    <Globe size={16} className="text-green-400 flex-shrink-0" />
+                                  )}
+                                  <span>{ad.isPublished ? "Unpublish" : "Publish"}</span>
                                 </button>
                               )}
 
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setAdToDelete(ad);
-                                  setDeleteConfirmModal(true);
+                                  openDeleteConfirm(ad, e);
                                   setOpenActionMenuId(null);
                                 }}
                                 disabled={actionLoading}
-                                className={`w-full text-left px-4 py-2 hover:bg-gray-700 flex items-center gap-2 text-gray-200 ${
-                                  actionLoading
-                                    ? "opacity-50 cursor-not-allowed"
-                                    : ""
+                                className={`w-full text-left px-4 py-2 hover:bg-gray-800 flex items-center gap-3 text-gray-200 transition-colors ${
+                                  actionLoading ? "opacity-50 cursor-not-allowed" : ""
                                 }`}
                               >
-                                <FiTrash2
-                                  size={16}
-                                  className="text-[#FAD007]"
-                                />
+                                <Trash2 size={16} className="text-red-400 flex-shrink-0" />
                                 <span>Delete</span>
                               </button>
                             </div>
@@ -1385,15 +2076,8 @@ export default function AdsDirectory() {
                 <div className="text-5xl mb-4">😕</div>
                 <p>No advertisements found matching your criteria.</p>
                 <button
-                  onClick={() =>
-                    setFilters({
-                      status: "all",
-                      category: "all",
-                      district: "all",
-                      search: "",
-                    })
-                  }
-                  className="mt-4 px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm"
+                  onClick={clearAllFilters}
+                  className="mt-4 px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors"
                 >
                   Reset Filters
                 </button>
@@ -1401,7 +2085,6 @@ export default function AdsDirectory() {
             )}
           </div>
 
-          {/* Pagination */}
           {filteredAds.length > 0 && (
             <div className="flex items-center justify-between mt-4 text-sm text-white">
               <div>
@@ -1413,38 +2096,37 @@ export default function AdsDirectory() {
                 <button
                   onClick={() => paginate(1)}
                   disabled={currentPage === 1}
-                  className={`p-2 rounded ${
+                  className={`p-2 rounded transition-colors ${
                     currentPage === 1
-                      ? "text-white"
+                      ? "text-gray-500 cursor-not-allowed"
                       : "hover:bg-gray-800 text-white"
                   }`}
                 >
-                  <FiChevronsLeft size={16} />
+                  <ChevronsLeft size={16} />
                 </button>
                 <button
                   onClick={() => paginate(Math.max(1, currentPage - 1))}
                   disabled={currentPage === 1}
-                  className={`p-2 rounded ${
+                  className={`p-2 rounded transition-colors ${
                     currentPage === 1
-                      ? "text-white"
+                      ? "text-gray-500 cursor-not-allowed"
                       : "hover:bg-gray-800 text-white"
                   }`}
                 >
-                  <FiChevronLeft size={16} />
+                  <ChevronLeft size={16} />
                 </button>
 
                 {[...Array(totalPages)].map((_, i) => {
-                  // Show pages around the current page
                   if (
-                    i + 1 === 1 || // First page
-                    i + 1 === totalPages || // Last page
-                    (i + 1 >= currentPage - 1 && i + 1 <= currentPage + 1) // Pages around current
+                    i + 1 === 1 ||
+                    i + 1 === totalPages ||
+                    (i + 1 >= currentPage - 1 && i + 1 <= currentPage + 1)
                   ) {
                     return (
                       <button
                         key={i}
                         onClick={() => paginate(i + 1)}
-                        className={`w-8 h-8 rounded flex items-center justify-center ${
+                        className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
                           currentPage === i + 1
                             ? "bg-[#FAD007] text-black font-medium"
                             : "hover:bg-gray-800 text-gray-300"
@@ -1455,7 +2137,6 @@ export default function AdsDirectory() {
                     );
                   }
 
-                  // Add ellipsis
                   if (i + 1 === currentPage - 2 || i + 1 === currentPage + 2) {
                     return (
                       <span key={i} className="px-1">
@@ -1472,24 +2153,24 @@ export default function AdsDirectory() {
                     paginate(Math.min(totalPages, currentPage + 1))
                   }
                   disabled={currentPage === totalPages}
-                  className={`p-2 rounded ${
+                  className={`p-2 rounded transition-colors ${
                     currentPage === totalPages
-                      ? "text-white"
+                      ? "text-gray-500 cursor-not-allowed"
                       : "hover:bg-gray-800 text-white"
                   }`}
                 >
-                  <FiChevronRight size={16} />
+                  <ChevronRight size={16} />
                 </button>
                 <button
                   onClick={() => paginate(totalPages)}
                   disabled={currentPage === totalPages}
-                  className={`p-2 rounded ${
+                  className={`p-2 rounded transition-colors ${
                     currentPage === totalPages
-                      ? "text-white"
+                      ? "text-gray-500 cursor-not-allowed"
                       : "hover:bg-gray-800 text-white"
                   }`}
                 >
-                  <FiChevronsRight size={16} />
+                  <ChevronsRight size={16} />
                 </button>
               </div>
             </div>
@@ -1497,22 +2178,19 @@ export default function AdsDirectory() {
         </>
       )}
 
-      {/* Advertisement Detail Modal - Sliding from right */}
+      {/* Detail View Slide Panel */}
       {selectedAd && (
         <div className="fixed inset-0 z-50 bg-black/50 overflow-hidden">
-          {/* Semi-transparent overlay with click handler to close */}
           <div className="absolute inset-0" onClick={closeDetailView}></div>
 
-          {/* Sliding panel */}
           <div
             className={`fixed top-0 right-0 bottom-0 w-full md:w-2/3 lg:w-1/2 shadow-xl border-l border-gray-700 transform transition-transform duration-300 ease-in-out flex flex-col ${
               isSlideOpen ? "translate-x-0" : "translate-x-full"
             }`}
             style={{ backgroundColor: "#1a1b20" }}
           >
-            {/* Modal Header */}
             <div
-              className="p-4 border-b border-gray-700 flex items-center justify-between sticky top-0 bg-gray-900 z-10"
+              className="p-4 border-b border-gray-700 flex items-center justify-between"
               style={{ backgroundColor: "#1a1b20" }}
             >
               <div className="flex items-center gap-2">
@@ -1522,47 +2200,103 @@ export default function AdsDirectory() {
               </div>
               <button
                 onClick={closeDetailView}
-                className="text-gray-400 hover:text-white p-1 rounded-full -right-6 hover:bg-gray-700"
+                className="text-gray-400 hover:text-white p-2 rounded-full hover:bg-gray-700 transition-colors"
               >
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
+                <X size={20} />
               </button>
             </div>
 
-            {/* Modal Body - Scrollable */}
-            <div className="overflow-y-auto flex-grow p-6 ">
-              {/* Image container with ad details */}
-              <div
-                className=" bg-black rounded-lg overflow-hidden mb-6"              >
-                {/* Ad title and status */}
+            <div className="overflow-y-auto flex-1 p-6">
+              <div className="flex gap-2 mb-6 flex-wrap">
+                {(selectedAd.status === "pending" || selectedAd.status === "pending_payment") && (
+                  <button
+                    onClick={() => {
+                      setSelectedAds([selectedAd]);
+                      openApprovalModal(selectedAd._id);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-[#0D7C3A] text-white font-medium flex items-center gap-2 hover:bg-green-700 disabled:opacity-50 transition-colors"
+                    disabled={actionLoading}
+                  >
+                    <CheckCircle size={14} />
+                    <span>Approve</span>
+                  </button>
+                )}
+
+                {(selectedAd.status === "pending" || selectedAd.status === "pending_payment" || selectedAd.status === "approved") && (
+                  <button
+                    onClick={() => {
+                      setSelectedAds([selectedAd]);
+                      openRejectionModal(selectedAd);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-red-600 text-white font-medium flex items-center gap-2 hover:bg-red-700 disabled:opacity-50 transition-colors"
+                    disabled={actionLoading}
+                  >
+                    <XCircle size={14} />
+                    <span>Reject</span>
+                  </button>
+                )}
+
+                {selectedAd.status === "approved" && (
+                  <button
+                    onClick={() => {
+                      handleTogglePublish(selectedAd._id);
+                    }}
+                    className={`px-4 py-2 rounded-lg font-medium flex items-center gap-2 hover:opacity-90 disabled:opacity-50 transition-colors ${
+                      selectedAd.isPublished 
+                        ? "bg-yellow-600 text-white hover:bg-yellow-700" 
+                        : "bg-purple-600 text-white hover:bg-purple-700"
+                    }`}
+                    disabled={actionLoading}
+                  >
+                    {selectedAd.isPublished ? (
+                      <EyeOff size={14} />
+                    ) : (
+                      <Globe size={14} />
+                    )}
+                    <span>{selectedAd.isPublished ? "Unpublish" : "Publish"}</span>
+                  </button>
+                )}
+
+                {selectedAd.status !== "rejected" && !selectedAd.isDigital && (
+                  <button
+                    onClick={() => {
+                      setSelectedAds([selectedAd]);
+                      openApprovalModal(selectedAd._id, true);
+                    }}
+                    className="px-4 py-2 rounded-lg bg-blue-600 text-white font-medium flex items-center gap-2 hover:bg-blue-700 disabled:opacity-50 transition-colors"
+                    disabled={actionLoading}
+                  >
+                    <Edit size={14} />
+                    <span>Update District/Category</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openDeleteConfirm(selectedAd, e);
+                  }}
+                  className="px-4 py-2 rounded-lg bg-red-800 text-white font-medium flex items-center gap-2 hover:bg-red-900 disabled:opacity-50 transition-colors"
+                  disabled={actionLoading}
+                >
+                  <Trash2 size={14} />
+                  <span>Delete</span>
+                </button>
+              </div>
+
+              <div className="bg-black rounded-lg overflow-hidden mb-6">
                 <div className="p-4 border-b border-gray-700">
                   <h3 className="text-xl font-bold text-white">
                     {selectedAd.heading}
                   </h3>
-                  {/* <div className="flex items-center mt-2">
-                  <span
-                    className={`px-2 py-1 text-xs font-medium rounded-full flex items-center gap-1 ${getStatusColor(
-                      selectedAd.status
-                    )}`}
-                  >
-                    {getStatusIcon(selectedAd.status)}{" "}
-                    {selectedAd.status.charAt(0).toUpperCase() +
-                      selectedAd.status.slice(1)}
-                  </span>
-                </div> */}
+                  {selectedAd.isDigital && (
+                    <div className="mt-2">
+                      <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded-full">
+                        Digital Advertisement
+                      </span>
+                    </div>
+                  )}
                 </div>
-                {/* Ad Info Section */}
                 <div className="p-4 border-b border-gray-700">
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center gap-2">
@@ -1575,43 +2309,98 @@ export default function AdsDirectory() {
                         {formatDate(selectedAd.postingDate)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-gray-400 min-w-[100px]">
-                        Ad Type:
-                      </span>
-                      <span className="text-white">
-                        {selectedAd.adType || "Digital"}
-                      </span>
-                    </div>
+                   
                     <div className="flex items-center gap-2">
                       <span className="text-gray-400 min-w-[100px]">
                         Contact:
                       </span>
                       <span className="text-white">{selectedAd.phone1}</span>
                     </div>
-                    {/* <div className="flex items-center gap-2">
-                      <span className="text-gray-400 min-w-[100px]">
-                        Category:
+                    
+                    {!selectedAd.isDigital && selectedAd.district && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-400 min-w-[100px]">District:</span>
+                        <span className="text-white">{selectedAd.district}</span>
+                      </div>
+                    )}
+                    
+                    {!selectedAd.isDigital && selectedAd.category && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-400 min-w-[100px]">Category:</span>
+                        <span className="text-white">{selectedAd.category}</span>
+                      </div>
+                    )}
+                    
+                    {selectedAd.isDigital && selectedAd.groupLink && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-400 min-w-[100px]">Group Link:</span>
+                        <a href={selectedAd.groupLink} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">
+                          View Group
+                        </a>
+                      </div>
+                    )}
+                    
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400 min-w-[100px]">Status:</span>
+                      <span
+                        className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(
+                          selectedAd.status
+                        )}`}
+                      >
+                        {selectedAd.status === "pending_payment" 
+                          ? "Pending Payment" 
+                          : selectedAd.status.charAt(0).toUpperCase() + selectedAd.status.slice(1)
+                        }
                       </span>
-                      <span className="text-white">{selectedAd.category}</span>
-                    </div> */}
-                    {/* <div className="flex items-center gap-2">
-                      <span className="text-gray-400 min-w-[100px]">
-                        Location:
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-gray-400 min-w-[100px]">Published:</span>
+                      <span
+                        className={`px-2 py-1 text-xs font-medium rounded-full ${getPublishStatusColor(
+                          selectedAd.isPublished
+                        )}`}
+                      >
+                        {selectedAd.isPublished ? "Published" : "Unpublished"}
                       </span>
-                      <span className="text-white">
-                        {selectedAd.address}, {selectedAd.district}
-                      </span>
-                    </div> */}
+                    </div>
+                    
+                    {selectedAd.orderId && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-400 min-w-[100px]">Payment ID:</span>
+                        <span className="text-white font-mono text-sm">{selectedAd.orderId}</span>
+                      </div>
+                    )}
+                    
+                    {selectedAd.paidAt && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-gray-400 min-w-[100px]">Paid At:</span>
+                        <span className="text-white">{formatDate(selectedAd.paidAt)}</span>
+                      </div>
+                    )}
+
+                    {selectedAd.rejectionReason && (
+                      <div className="flex items-start gap-2">
+                        <span className="text-gray-400 min-w-[100px]">Rejection Reason:</span>
+                        <span className="text-white text-sm">{selectedAd.rejectionReason}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Image Gallery */}
+                {selectedAd.details && (
+                  <div className="p-4 border-b border-gray-700">
+                    <h4 className="text-lg font-semibold text-white mb-2">
+                      {selectedAd.isDigital ? 'Group Introduction' : 'Ad Details'}
+                    </h4>
+                    <p className="text-gray-300 whitespace-pre-wrap">{selectedAd.details}</p>
+                  </div>
+                )}
+
                 {editedImages.length > 0 && (
                   <div className="p-4 border-t border-gray-700">
                     <div className="flex justify-between items-center mb-3">
                       <h4 className="text-lg font-semibold text-white">
-                        Images
+                        {selectedAd.isDigital ? 'Advertisement Image' : 'Images'}
                       </h4>
                       {imagesModified && (
                         <span className="text-yellow-400 text-xs font-medium">
@@ -1620,191 +2409,96 @@ export default function AdsDirectory() {
                       )}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                      {editedImages.map((img, index) => (
-                        <div
-                          key={index}
-                          className="relative aspect-square rounded-lg overflow-hidden border border-gray-700 group bg-black"
-                        >
-                          <img
-                            src={
-                              img.startsWith("/uploads")
-                                ? img
-                                : `/uploads/${img}`
-                            }
-                            alt={`${selectedAd.heading} - Image ${index + 1}`}
-                            className="w-full h-full object-cover"
-                            onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.parentNode.innerHTML =
-                                '<div class="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400">Image Error</div>';
-                            }}
-                          />
-                          {/* Controls overlay */}
-                          <div className="absolute inset-0 bg-black bg-opacity-50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                            {/* View button */}
-                            <button
-                              onClick={() => setFullscreenImage(img)}
-                              className="absolute w-8 h-8 rounded-full bg-white flex items-center justify-center text-black mx-1"
-                            >
-                              <svg
-                                className="w-5 h-5"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                                />
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                                />
-                              </svg>
-                            </button>
+                      {editedImages.map((img, index) => {
+                        const imageUrl = getImageUrl(img);
+                        
+                        const downloadImage = async (imageUrl, imageName) => {
+                          try {
+                            const response = await fetch(imageUrl);
+                            const blob = await response.blob();
+                            const url = window.URL.createObjectURL(blob);
+                            const link = document.createElement('a');
+                            link.href = url;
+                            
+                            const fileExtension = imageUrl.split('.').pop()?.split('?')[0] || 'jpg';
+                            link.download = `ad-image-${index + 1}-${selectedAd._id.substring(selectedAd._id.length - 5)}.${fileExtension}`;
+                            
+                            document.body.appendChild(link);
+                            link.click();
+                            document.body.removeChild(link);
+                            window.URL.revokeObjectURL(url);
+                            
+                            setSuccess(`Image ${index + 1} downloaded successfully`);
+                          } catch (error) {
+                            console.error('Error downloading image:', error);
+                            setError('Failed to download image');
+                          }
+                        };
 
-                            {/* X button */}
-                            <button
-                              onClick={() => handleImageRemove(index)}
-                              className="absolute top-2 right-2 bg-red-500 text-white p-1 rounded-full w-6 h-6 flex items-center justify-center"
-                            >
-                              <svg
-                                className="w-4 h-4"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
+                        return (
+                          <div
+                            key={index}
+                            className="relative aspect-square rounded-lg overflow-hidden border border-gray-700 group bg-black"
+                          >
+                            {imageUrl ? (
+                              <img
+                                src={imageUrl}
+                                alt={`${selectedAd.heading} - Image ${index + 1}`}
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  e.target.onerror = null;
+                                  e.target.parentNode.innerHTML =
+                                    '<div class="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400">Image Error</div>';
+                                }}
+                              />
+                            ) : (
+                              <div className="w-full h-full bg-gray-800 flex items-center justify-center text-gray-400">
+                                <Tag />
+                              </div>
+                            )}
+                            <div className="absolute inset-0 bg-black bg-opacity-50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
+                              <button
+                                onClick={() => setFullscreenImage(img)}
+                                className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white hover:bg-blue-700 transition-colors"
+                                title="Expand image"
                               >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  strokeWidth={2}
-                                  d="M6 18L18 6M6 6l12 12"
-                                />
-                              </svg>
-                            </button>
-                          </div>
+                                <Maximize size={14} />
+                              </button>
 
-                          {/* Number badge */}
-                          <div className="absolute top-2 left-2">
-                            <div className="w-6 h-6 bg-yellow-400 rounded-full flex items-center justify-center text-black text-xs font-bold">
-                              {index + 1}
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  downloadImage(imageUrl, `ad-image-${index + 1}`);
+                                }}
+                                className="w-8 h-8 rounded-full bg-green-600 flex items-center justify-center text-white hover:bg-green-700 transition-colors"
+                                title="Download image"
+                              >
+                                <Download size={14} />
+                              </button>
+
+                              <button
+                                onClick={() => handleImageRemove(index)}
+                                className="w-8 h-8 bg-red-600 text-white rounded-full flex items-center justify-center hover:bg-red-700 transition-colors"
+                                title="Remove image"
+                              >
+                                <X size={14} />
+                              </button>
+                            </div>
+
+                            <div className="absolute top-2 left-2">
+                              <div className="w-6 h-6 bg-yellow-400 rounded-full flex items-center justify-center text-black text-xs font-bold">
+                                {index + 1}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Image actions moved outside gallery */}
-                  </div>
-                )}
-
-                {/* Fullscreen Image Viewer */}
-                {fullscreenImage && (
-                  <div className="fixed inset-0 z-[70] bg-black bg-opacity-90 flex items-center justify-center p-4">
-                    <div className="relative max-w-4xl max-h-full">
-                      <img
-                        src={
-                          fullscreenImage.startsWith("/uploads")
-                            ? fullscreenImage
-                            : `/uploads/${fullscreenImage}`
-                        }
-                        alt="Enlarged view"
-                        className="max-w-full max-h-[80vh] object-contain"
-                      />
-                      <button
-                        onClick={() => setFullscreenImage(null)}
-                        className="absolute top-4 right-4 bg-red-500 text-white p-2 rounded-full"
-                      >
-                        <svg
-                          className="w-6 h-6"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M6 18L18 6M6 6l12 12"
-                          />
-                        </svg>
-                      </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
-
-                {/* Description */}
-                {/* <div className="p-4 border-t border-gray-700">
-                  <h4 className="text-lg font-semibold text-white mb-2">
-                    Description
-                  </h4>
-                  <p className="text-gray-300 whitespace-pre-line">
-                    {selectedAd.details}
-                  </p>
-                </div> */}
-
-                {/* Additional Contact Info */}
-                {/* <div className="p-4 border-t border-gray-700">
-                  <h4 className="text-lg font-semibold text-white mb-2">
-                    Additional Contact Information
-                  </h4>
-                  <div className="space-y-2">
-                    {selectedAd.phone2 && (
-                      <div className="flex items-start gap-2">
-                        <FiPhone className="text-gray-400 mt-1" />
-                        <div>
-                          <span className="text-gray-400 block text-sm">
-                            Secondary Phone
-                          </span>
-                          <span className="text-white">
-                            {selectedAd.phone2}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    {selectedAd.whatsapp && (
-                      <div className="flex items-start gap-2">
-                        <svg
-                          className="w-4 h-4 text-gray-400 mt-1"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                        >
-                          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z" />
-                        </svg>
-                        <div>
-                          <span className="text-gray-400 block text-sm">
-                            WhatsApp
-                          </span>
-                          <span className="text-white">
-                            {selectedAd.whatsapp}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div> */}
-
-                {/* Rejection Reason (if applicable) */}
-                {selectedAd.status === "rejected" &&
-                  selectedAd.rejectionReason && (
-                    <div className="p-4 border-t border-gray-700">
-                      <div className="bg-red-500/20 border border-red-500 rounded-lg p-4">
-                        <h4 className="text-lg font-semibold text-white mb-2 flex items-center gap-2">
-                          <FiXCircle /> Rejection Reason
-                        </h4>
-                        <p className="text-gray-300">
-                          {selectedAd.rejectionReason}
-                        </p>
-                      </div>
-                    </div>
-                  )}
               </div>
-              <div className="flex justify-end space-x-3">
-                {/* Image Actions - Moved to right side */}
+
+              <div className="flex justify-end space-x-3 sticky bottom-0 bg-[#1a1b20] pt-4 pb-2 border-t border-gray-700">
                 <button
                   onClick={() => {
                     setEditedImages(
@@ -1812,109 +2506,247 @@ export default function AdsDirectory() {
                     );
                     setImagesModified(false);
                   }}
-                  className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white"
+                  disabled={!imagesModified}
+                  className={`px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors ${
+                    !imagesModified ? "opacity-50 cursor-not-allowed" : ""
+                  }`}
                 >
-                  Cancel
+                  Cancel Changes
                 </button>
                 <button
                   onClick={handleSaveImages}
                   disabled={!imagesModified || actionLoading}
-                  className={`px-4 py-2 rounded-lg bg-[#fad107] hover:bg-[#f9c80e] text-black font-medium ${
+                  className={`px-4 py-2 rounded-lg bg-[#fad107] hover:bg-[#f9c80e] text-black font-medium transition-colors flex items-center gap-2 ${
                     !imagesModified || actionLoading
                       ? "opacity-50 cursor-not-allowed"
                       : ""
                   }`}
                 >
-                  {actionLoading ? "Saving..." : "Save"}
+                  {actionLoading ? (
+                    <div className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    <Save size={16} />
+                  )}
+                  Save Images
                 </button>
               </div>
-            </div>
-            {/* Modal Footer - Sticky */}
-            <div
-              className="p-4 flex justify-between sticky bottom-0 bg-[#141519]"
-              style={{ backgroundColor: "#1a1b20" }}
-            >
-              <div>
-                {/* Only show approve/reject buttons for pending ads */}
-                {/* {selectedAd.status === "pending" && (
-                  <>
-                    <button
-                      onClick={() => handleApprove(selectedAd._id)}
-                      disabled={actionLoading}
-                      className={`px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white flex items-center gap-2 ${
-                        actionLoading ? "opacity-50 cursor-not-allowed" : ""
-                      }`}
-                      title="Approve this advertisement (permanent action)"
-                    >
-                      <svg
-                        className="w-5 h-5"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      Approve
-                    </button>
-
-                    <button
-                      onClick={openRejectionModal}
-                      disabled={actionLoading}
-                      className={`px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-2 ${
-                        actionLoading ? "opacity-50 cursor-not-allowed" : ""
-                      }`}
-                      title="Reject this advertisement (permanent action)"
-                    >
-                      <svg
-                        className="w-5 h-5"
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      Reject
-                    </button>
-                  </>
-                )} */}
-
-                {/* Show status information for non-pending ads */}
-                {/* {selectedAd.status !== 'pending' && (
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <span className="text-sm">
-                      {selectedAd.status === 'approved' 
-                        ? '✅ This advertisement has been approved and can only be deleted' 
-                        : '❌ This advertisement has been rejected and can only be deleted'
-                      }
-                    </span>
-                  </div>
-                )} */}
-              </div>
-
-              
             </div>
           </div>
         </div>
       )}
 
-      {/* Rejection Reason Modal */}
+      {/* Rest of the modals remain the same */}
+      {showApprovalModal && (
+        <div className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4">
+          <div
+            className="bg-gray-900 rounded-lg w-full max-w-md border border-gray-700 overflow-hidden"
+            style={{ backgroundColor: "#1a1b20" }}
+          >
+            <div className="p-4 border-b border-gray-700 flex items-center justify-between">
+              <h3 className="text-xl font-bold text-white">
+                {getApprovableAdsCount() > 0
+                  ? "Approve Advertisement"
+                  : "Update District/Category"}
+                {selectedAds.length > 1 ? "s" : ""}
+              </h3>
+              <button
+                onClick={() => {
+                  setShowApprovalModal(false);
+                  setApprovalData({ district: "", category: "" });
+                }}
+                className="text-gray-400 hover:text-white p-1 rounded-full hover:bg-gray-700 transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-4">
+              <p className="text-gray-300 mb-4">
+                {getApprovableAdsCount() > 0
+                  ? getApprovableAdsCount() > 1
+                    ? `You are about to approve ${getApprovableAdsCount()} advertisements.`
+                    : "Please confirm approval for this advertisement."
+                  : selectedAds.filter(ad => ad.status !== "rejected" && !ad.isDigital).length > 1
+                  ? `You are about to update district and category for ${selectedAds.filter(ad => ad.status !== "rejected" && !ad.isDigital).length} advertisements.`
+                  : "Please set district and category for this advertisement."}
+              </p>
+
+              {(getApprovableAdsCount() === 0 || selectedAds.some(ad => !ad.isDigital)) && (
+                <>
+                  <div className="mb-4">
+                    <label className="block text-gray-400 mb-2">District *</label>
+                    <select
+                      value={approvalData.district}
+                      onChange={(e) => setApprovalData(prev => ({...prev, district: e.target.value}))}
+                      className="w-full p-3 rounded-lg border border-gray-700 bg-gray-800 text-white focus:ring-2 focus:ring-[#fde720] focus:border-transparent"
+                      required={getApprovableAdsCount() === 0 || selectedAds.some(ad => !ad.isDigital)}
+                    >
+                      <option value="">Select District</option>
+                      {districtOptions.map((district) => (
+                        <option key={district} value={district}>
+                          {district}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="mb-4">
+                    <label className="block text-gray-400 mb-2">Category *</label>
+                    <select
+                      value={approvalData.category}
+                      onChange={(e) => setApprovalData(prev => ({...prev, category: e.target.value}))}
+                      className="w-full p-3 rounded-lg border border-gray-700 bg-gray-800 text-white focus:ring-2 focus:ring-[#fde720] focus:border-transparent"
+                      required={getApprovableAdsCount() === 0 || selectedAds.some(ad => !ad.isDigital)}
+                    >
+                      <option value="">Select Category</option>
+                      {categoryOptions.map((category) => (
+                        <option key={category} value={category}>
+                          {category}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {getApprovableAdsCount() > 0 && selectedAds.every(ad => ad.isDigital) && (
+                <div className="mb-4 p-3 bg-blue-900/30 border border-blue-700 rounded-lg">
+                  <p className="text-blue-300 text-sm">
+                    Digital advertisements don't require district and category.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-gray-700 flex justify-end space-x-3">
+              <button
+                onClick={() => {
+                  setShowApprovalModal(false);
+                  setApprovalData({ district: "", category: "" });
+                }}
+                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors"
+              >
+                Cancel
+              </button>
+              {getApprovableAdsCount() > 0 ? (
+                <button
+                  onClick={() => handleApprove()}
+                  disabled={actionLoading || 
+                    (selectedAds.some(ad => !ad.isDigital) && (!approvalData.district || !approvalData.category))
+                  }
+                  className={`px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white flex items-center gap-2 transition-colors ${
+                    actionLoading || 
+                    (selectedAds.some(ad => !ad.isDigital) && (!approvalData.district || !approvalData.category))
+                      ? "opacity-50 cursor-not-allowed"
+                      : ""
+                  }`}
+                >
+                  {actionLoading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    <CheckCircle className="w-5 h-5" />
+                  )}
+                  Confirm Approval
+                  {getApprovableAdsCount() > 1
+                    ? ` (${getApprovableAdsCount()})`
+                    : ""}
+                </button>
+              ) : (
+                <button
+                  onClick={() => handleUpdateDistrictCategory()}
+                  disabled={actionLoading || !approvalData.district || !approvalData.category}
+                  className={`px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center gap-2 transition-colors ${
+                    actionLoading || !approvalData.district || !approvalData.category
+                      ? "opacity-50 cursor-not-allowed"
+                      : ""
+                  }`}
+                >
+                  {actionLoading ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  ) : (
+                    <Edit className="w-5 h-5" />
+                  )}
+                  Update
+                  {selectedAds.filter(ad => ad.status !== "rejected" && !ad.isDigital).length > 1
+                    ? ` (${selectedAds.filter(ad => ad.status !== "rejected" && !ad.isDigital).length})`
+                    : ""}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {fullscreenImage && (
+        <div className="fixed inset-0 z-[70] bg-black bg-opacity-90 flex items-center justify-center p-4">
+          <div className="relative max-w-4xl max-h-full">
+            <img
+              src={getImageUrl(fullscreenImage)}
+              alt="Enlarged view"
+              className="max-w-full max-h-[80vh] object-contain"
+              onError={(e) => {
+                e.target.onerror = null;
+                e.target.src = "https://via.placeholder.com/400x300?text=Image+Not+Found";
+              }}
+            />
+            
+            <div className="absolute top-4 right-4 flex gap-2">
+              <button
+                onClick={() => {
+                  const imageUrl = getImageUrl(fullscreenImage);
+                  const downloadImage = async () => {
+                    try {
+                      const response = await fetch(imageUrl);
+                      const blob = await response.blob();
+                      const url = window.URL.createObjectURL(blob);
+                      const link = document.createElement('a');
+                      link.href = url;
+                      
+                      const fileExtension = imageUrl.split('.').pop()?.split('?')[0] || 'jpg';
+                      link.download = `ad-image-fullscreen-${selectedAd._id.substring(selectedAd._id.length - 5)}.${fileExtension}`;
+                      
+                      document.body.appendChild(link);
+                      link.click();
+                      document.body.removeChild(link);
+                      window.URL.revokeObjectURL(url);
+                      
+                      setSuccess('Image downloaded successfully');
+                    } catch (error) {
+                      console.error('Error downloading image:', error);
+                      setError('Failed to download image');
+                    }
+                  };
+                  downloadImage();
+                }}
+                className="bg-green-600 text-white p-2 rounded-full hover:bg-green-700 transition-colors"
+                title="Download image"
+              >
+                <Download size={20} />
+              </button>
+
+              <button
+                onClick={() => setFullscreenImage(null)}
+                className="bg-red-600 text-white p-2 rounded-full hover:bg-red-700 transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showRejectionModal && (
         <div className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4">
           <div
             className="bg-gray-900 rounded-lg w-full max-w-md border border-gray-700 overflow-hidden"
             style={{ backgroundColor: "#1a1b20" }}
           >
-            {/* Modal Header */}
             <div className="p-4 border-b border-gray-700 flex items-center justify-between">
               <h3 className="text-xl font-bold text-white">
                 Reject Advertisement
-                {selectedAds.filter((ad) => ad.status === "pending").length > 1
+                {selectedAds.filter((ad) => 
+                  ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+                ).length > 1
                   ? "s"
                   : ""}
               </h3>
@@ -1923,30 +2755,21 @@ export default function AdsDirectory() {
                   setShowRejectionModal(false);
                   setRejectionReason("");
                 }}
-                className="text-gray-400 hover:text-white p-1 rounded-full hover:bg-gray-700"
+                className="text-gray-400 hover:text-white p-1 rounded-full hover:bg-gray-700 transition-colors"
               >
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
+                <X size={20} />
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="p-4">
               <p className="text-gray-300 mb-4">
-                {selectedAds.filter((ad) => ad.status === "pending").length > 1
+                {selectedAds.filter((ad) => 
+                  ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+                ).length > 1
                   ? `You are about to reject ${
-                      selectedAds.filter((ad) => ad.status === "pending").length
+                      selectedAds.filter((ad) => 
+                        ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+                      ).length
                     } advertisements. Please provide a reason for rejection.`
                   : "Please provide a reason for rejecting this advertisement."}
               </p>
@@ -1960,21 +2783,20 @@ export default function AdsDirectory() {
               />
             </div>
 
-            {/* Modal Footer */}
             <div className="p-4 border-t border-gray-700 flex justify-end space-x-3">
               <button
                 onClick={() => {
                   setShowRejectionModal(false);
                   setRejectionReason("");
                 }}
-                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white"
+                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleReject}
                 disabled={actionLoading || !rejectionReason.trim()}
-                className={`px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-2 ${
+                className={`px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-2 transition-colors ${
                   actionLoading || !rejectionReason.trim()
                     ? "opacity-50 cursor-not-allowed"
                     : ""
@@ -1983,22 +2805,16 @@ export default function AdsDirectory() {
                 {actionLoading ? (
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                 ) : (
-                  <svg
-                    className="w-5 h-5"
-                    viewBox="0 0 20 20"
-                    fill="currentColor"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
+                  <XCircle className="w-5 h-5" />
                 )}
                 Confirm Rejection
-                {selectedAds.filter((ad) => ad.status === "pending").length > 1
+                {selectedAds.filter((ad) => 
+                  ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+                ).length > 1
                   ? ` (${
-                      selectedAds.filter((ad) => ad.status === "pending").length
+                      selectedAds.filter((ad) => 
+                        ad.status === "pending" || ad.status === "pending_payment" || ad.status === "approved"
+                      ).length
                     })`
                   : ""}
               </button>
@@ -2007,7 +2823,6 @@ export default function AdsDirectory() {
         </div>
       )}
 
-      {/* Delete Confirmation Modal */}
       {deleteConfirmModal && adToDelete && (
         <div className="fixed inset-0 z-[60] bg-black/80 flex items-center justify-center p-4">
           <div className="bg-gray-900 rounded-lg p-6 w-full max-w-md border border-gray-700">
@@ -2026,21 +2841,21 @@ export default function AdsDirectory() {
                   setDeleteConfirmModal(false);
                   setAdToDelete(null);
                 }}
-                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white"
+                className="px-4 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDelete}
                 disabled={actionLoading}
-                className={`px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-2 ${
+                className={`px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white flex items-center gap-2 transition-colors ${
                   actionLoading ? "opacity-50 cursor-not-allowed" : ""
                 }`}
               >
                 {actionLoading ? (
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                 ) : (
-                  <FiTrash2 className="w-5 h-5" />
+                  <Trash2 className="w-5 h-5" />
                 )}
                 Delete Advertisement
               </button>

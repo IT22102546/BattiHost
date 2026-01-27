@@ -1,4 +1,3 @@
-// models/digitalAdvertisement.model.js
 import mongoose from "mongoose";
 
 const digitalAdvertisementSchema = new mongoose.Schema({
@@ -26,7 +25,7 @@ const digitalAdvertisementSchema = new mongoose.Schema({
     whatsapp: {
         type: String
     },
-    image: {  // Changed from images[] to image (single)
+    image: {
         type: String,
         required: false
     },
@@ -34,10 +33,42 @@ const digitalAdvertisementSchema = new mongoose.Schema({
         type: String,
         required: true
     },
+    // Payment fields
+    orderId: {
+        type: String,
+        unique: true
+    },
+    paymentStatus: {
+        type: String,
+        enum: ['pending', 'paid', 'failed', 'cancelled', 'refunded','refund_required_manual', 'charged_back'],
+        default: 'pending'
+    },
+    paymentMethod: {
+        type: String,
+        default: 'payhere'
+    },
+    paymentReference: {
+        type: String
+    },
+    paymentId: {
+        type: String
+    },
+    amount: {
+        type: Number,
+        required: true,
+        default: 50 // LKR 50 for digital ads
+    },
+    currency: {
+        type: String,
+        default: 'LKR'
+    },
+    paidAt: {
+        type: Date
+    },
     status: {
         type: String,
-        enum: ['pending', 'approved', 'rejected'],
-        default: 'pending'
+        enum: ['pending', 'approved', 'rejected', 'pending_payment'],
+        default: 'pending_payment'
     },
     rejectionReason: {
         type: String
@@ -49,6 +80,21 @@ const digitalAdvertisementSchema = new mongoose.Schema({
     views: {
         type: Number,
         default: 0
+    },
+    isMobile: {
+        type: Boolean,
+        default: false
+    },
+    // NEW FIELDS: Publish functionality
+    isPublished: {
+        type: Boolean,
+        default: false
+    },
+    publishedAt: {
+        type: Date
+    },
+    lastPublishedAt: {
+        type: Date
     }
 }, { timestamps: true });
 
